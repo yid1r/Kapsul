@@ -10,24 +10,29 @@ Ce document reprend ton idée de départ, la restructure en modèle, puis propos
 
 ### 1.1 Arborescence
 
+Trois sections principales, qu'on change avec L / R :
+
 ```
-Accueil
-├── Consoles (carrousel / PSP / grille)
+Accueil (page de garde)       ← raccourcis libres : jeux, applis, dossiers, réglages système
+Émulateurs
+├── onglet Émulateurs         ← carrousel / PSP / grille
 │   ├── Jeux Android          ← toujours en 1re position
-│   ├── Switch, PS2, GameCube, PSP, 3DS, DS, GBA…
-│   ├── Collections           ← "Tous les Sonic", "Jeux de combat"…
-│   └── Toutes les applis     ← petits carrés
-├── Liste des jeux d'une console
-│   └── Fiche du jeu (boîte, titre, description, année, genre, joueurs, temps de jeu)
-└── Options (accessible partout avec Start)
-    ├── Affichage : mode du menu, taille des icônes
-    ├── Thème : logo sobre, console, personnage, logo couleur
-    ├── Fond : préréglages, image importée, vidéo importée
-    ├── Sons : effets on/off + volume, musique on/off + volume, sons perso
-    ├── Manette : icônes Xbox / Nintendo / PlayStation, bouton de validation
-    ├── Émulateurs : émulateur par console, icône perso
-    ├── Double écran : rôle du second écran
-    └── Infos des jeux : quels champs afficher
+│   └── Switch, PS2, GameCube, PSP, 3DS, DS, GBA…
+│       └── Liste des jeux → fiche du jeu (visuel, titre, description, année, genre…)
+└── onglet Dossiers           ← Favoris, À finir, Tous les Sonic, Jeux de combat, RPG…
+Applis                        ← toutes les applis du téléphone + barre de recherche
+
+Partout : roue des paramètres en haut à droite (ou Start), bouton + d'import en bas à droite (ou L + R)
+Paramètres
+├── Affichage : mode du menu, taille, forme des icônes, contour, éléments masquables
+├── Thème : style des consoles, affichage et visuel des jeux, police
+├── Fond : préréglages, motifs animés (direction, vitesse), image ou vidéo importée
+├── Sons : effets et musique (on/off, volume), sons perso
+├── Manette : style des boutons, bouton qui valide, combo du menu d'import
+├── Émulateurs : émulateur par console, icône perso
+├── Double écran : rôle du second écran
+├── Infos des jeux : champs affichés
+└── Aide : revoir le guide de démarrage
 ```
 
 ### 1.2 Les trois modes du menu principal
@@ -40,12 +45,19 @@ Accueil
 
 ### 1.3 Ce que la maquette montre déjà
 
-- Les 3 modes, les 4 styles de thème, 3 tailles d'icônes.
-- Les fonds : teinte qui suit la couleur de la console sélectionnée, préréglages, import d'image ou de vidéo.
-- Effets sonores et musique réglables, import de ses propres sons.
-- Icônes de boutons Xbox / Nintendo / PlayStation **et**, séparément, le choix du bouton qui valide.
-- Collections automatiques (« titre contient Sonic », « genre = Combat »).
-- Changement de la boîte d'un jeu (touche X, image importée).
+- Les 3 sections (Accueil, Émulateurs, Applis) avec L / R, la roue des paramètres en haut à droite.
+- **Accueil** : cases libres ; appuyer sur une case vide ouvre le choix jeu / appli / dossier / raccourci système.
+- **Émulateurs** : 3 modes (carrousel, PSP, grille), 4 styles de thème, onglet **Dossiers** à côté (touche Y).
+- **Applis** : grille de toutes les applis et recherche (touche Y), insensible aux accents.
+- **Appui long** (Entrée maintenue, A maintenu ou doigt) sur un jeu, une console, un dossier ou une appli : modifier le nom, l'image, la description, l'année, le genre.
+- Forme des icônes (carré, arrondi, rond, 16:9, 3:4), contour (aucun, verre liquide, couleur de la console), taille.
+- Affichage des jeux en liste ou en grille de jaquettes, visuel en boîte ou en **CD / cartouche**.
+- Police (moderne, simple, pixel), fonds animés en carrés ou en ronds avec direction et vitesse réglables, import d'image ou de vidéo.
+- Masquer les indications des boutons et le bouton +.
+- Bouton + d'import (ROMs, émulateurs à installer, dossiers, raccourcis, guides), aussi ouvert par le combo L + R ou Select + Start.
+- Guide de premier lancement, optionnel, à revoir depuis les paramètres.
+- Sons et musique réglables, import de ses propres sons.
+- Icônes Xbox / Nintendo / PlayStation **et**, séparément, le choix du bouton qui valide.
 - Double écran avec deux rôles pour l'écran du bas : fiche détaillée ou navigation tactile.
 
 ---
@@ -189,14 +201,17 @@ Dans la maquette, le fond se teinte de la couleur de la console sélectionnée (
 ### 3.2 Modèle de données
 
 ```
-System      (id, nom, fabricant, année, couleur, dossiers_roms, extensions, emulateur_defaut)
+System      (id, nom, fabricant, année, couleur, dossiers_roms, extensions, emulateur_defaut,
+             image_perso, fond_perso)
 Game        (id, system_id, chemin, hash, titre, description, année, genre, joueurs,
-             developpeur, boite, capture, video, temps_de_jeu, dernier_lancement,
-             champs_modifies_a_la_main)
-Emulator    (id, nom, package, activite, modele_intent, icone_perso)
-Collection  (id, nom, type[manuelle|regle], regle_json, icone, ordre)
-CollectionGame (collection_id, game_id)
-Theme       (id, chemin, actif)
+             developpeur, boite, support, capture, video, fond_perso, temps_de_jeu,
+             dernier_lancement, champs_modifies_a_la_main)
+Emulator    (id, nom, package, activite, modele_intent, icone_perso, source_maj)
+Folder      (id, parent_id, nom, type[manuel|regle], regle_json, image, couleur, media_anime, ordre)
+FolderGame  (folder_id, game_id)
+Genre       (id, nom, predefini)
+HomeSlot    (position, type[jeu|appli|dossier|raccourci], ref, image_perso)
+Theme       (id, chemin, partie[consoles|jeux|complet], actif)
 ```
 
 `champs_modifies_a_la_main` sert à ne jamais écraser une fiche éditée lors d'un nouveau scraping.
@@ -220,11 +235,12 @@ Les handhelds Android vont du 4:3 (Retroid Pocket Flip de 1re génération), au 
 
 | Version | Contenu | Objectif |
 |---|---|---|
-| **v0.1** | Launcher HOME, carrousel, scan d'un dossier de ROMs par console, lancement RetroArch + 4 émulateurs autonomes, jeux Android | Utilisable au quotidien par toi |
-| **v0.2** | Import ES-DE, fiches de jeu, icônes manette + bouton de validation séparé, sons et musique réglables | Tester avec 5 à 10 personnes |
-| **v0.3** | Mode PSP, collections (manuelles + intelligentes), rangée Reprendre, émulateur par jeu | Premières retours publics (Reddit r/SBCGaming, Discord Retro Handhelds) |
-| **v0.4** | Double écran (fiche + navigation), fonds image/vidéo, sons perso | Machines double écran |
-| **v1.0** | Packs de thèmes, scraper intégré, mode Grille, sauvegarde de config, recherche | Publication Play Store / GitHub |
+| **v0.1** | Launcher HOME, 3 sections (Accueil, Émulateurs, Applis), carrousel, scan d'un dossier de ROMs par console, lancement RetroArch + 4 émulateurs autonomes, jeux Android, recherche d'applis | Utilisable au quotidien par toi |
+| **v0.2** | Import ES-DE, fiches de jeu et appui long pour les modifier (avec recadrage), icônes manette + bouton de validation séparé, sons et musique réglables, guide de démarrage | Tester avec 5 à 10 personnes |
+| **v0.3** | Page de garde à cases libres, dossiers (manuels + règles) et genres, mode PSP, formes d'icônes, émulateur par jeu, bouton + | Premiers retours publics (Reddit r/SBCGaming, Discord Retro Handhelds) |
+| **v0.4** | Double écran (fiche + navigation), fonds animés, image/vidéo, fond par console, polices importées, contour verre | Machines double écran |
+| **v1.0** | Packs de thèmes (consoles / jeux séparés), scraper intégré, mode Grille, CD / cartouche, installation d'émulateurs, sauvegarde de config, recherche globale | Publication Play Store / GitHub |
+| **Plus tard** | Modèles 3D par jeu, consoles réalistes en 3D | Seulement si la demande est forte (voir 6.4) |
 
 **Conseil de méthode :** publie tôt une APK sur GitHub et récolte les retours sur une ou deux machines populaires (Retroid Pocket 5, AYN Odin 2) avant d'élargir. Les bugs de manette et d'écran sont propres à chaque appareil : ils ne se découvrent qu'entre les mains des gens.
 
@@ -240,3 +256,82 @@ Les handhelds Android vont du 4:3 (Retroid Pocket Flip de 1re génération), au 
 | Pegasus | Thèmes très libres | Développement lent, peu accessible |
 
 **Positionnement proposé pour Kapsul :** *aussi simple que Beacon au premier lancement, aussi personnalisable qu'ES-DE quand on creuse, et le seul pensé dès le départ pour le double écran.* Les trois arguments clés à mettre en avant : import ES-DE en un clic, collections intelligentes, double écran.
+
+---
+
+## 6. Ton cahier des charges « Frontend customization features » : avis point par point
+
+Chaque point de ton document, son état dans la maquette, et mon conseil quand j'en ai un. Ce qui n'est pas commenté me paraît bon tel quel.
+
+### 6.1 Structure de l'application
+
+| Ta demande | Maquette | Avis |
+|---|---|---|
+| Trois sections : page de garde, émulateurs, applications | Fait | Très bon choix : c'est la structure de la Switch et du Steam Deck, donc déjà familière. Je conseille d'ouvrir sur **Accueil** quand Kapsul est le launcher par défaut, et de laisser choisir la section de départ. |
+| Paramètres via une icône en haut à droite | Fait, plus Start | Garde les deux : l'icône pour le tactile, Start pour la manette. Une icône seule oblige à lâcher la manette. |
+| Navigation L/R pour changer de catégorie | Fait | Afficher les lettres L / R (ou LB / RB, L1 / R1) de chaque côté des onglets, comme dans la maquette : on comprend sans tutoriel. |
+| Launcher par défaut, accès facile aux apps système | Fait (raccourcis système sur l'accueil) | Prévoir une sortie de secours : un appui long sur Home ou une case « Réglages Android » qu'on ne peut pas supprimer. Si l'utilisateur casse sa config, il doit pouvoir revenir au launcher d'origine. |
+
+### 6.2 Customisation de l'interface
+
+| Ta demande | Maquette | Avis |
+|---|---|---|
+| Infos du jeu optionnelles (toggles) | Fait | — |
+| Appui long pour modifier nom, image, description, année | Fait (+ genre, favori) | **Ajoute un bouton dédié** en plus de l'appui long (Y ou Select = « options de l'élément »). À la manette, maintenir A est lent et peu découvrable. Le Steam Deck et la Switch utilisent un bouton de menu contextuel. |
+| Forme des icônes : carré, arrondi, rond, 16:9, 3:4, dimensions en pixels | Fait, sauf pixels | **Remplace les pixels par une taille relative** (nombre de colonnes, ou % de l'écran). Une même valeur en pixels donne une icône énorme sur un écran 720p et minuscule sur un 1080p. Un thème réglé en pixels ne se partage pas d'une console à l'autre. |
+| Contour « verre liquide », import d'image de contour | Verre fait (effet statique) | Un vrai flou en temps réel derrière chaque icône coûte cher au GPU des puces d'entrée de gamme. L'effet de la maquette (reflet et bordure dessinés) donne le même rendu pour presque rien. Réserve le vrai flou aux machines récentes (`RenderEffect`, Android 12+). Pour le contour importé, utilise une image **9-patch** : elle s'étire proprement sur toutes les formes d'icônes. |
+| Tailles et nombre d'icônes par ligne | Fait (3 tailles) | — |
+| Masquer des éléments (indications des boutons…) | Fait (indications, bouton +) | Regroupe-les dans un **mode épuré** qui masque tout d'un coup, en plus des réglages un par un. |
+| Mode manette Xbox ou Nintendo (A/B) | Fait | Voir 2.1 : sépare le style des icônes et le bouton qui valide. |
+
+### 6.3 Thèmes et fonds
+
+| Ta demande | Maquette | Avis |
+|---|---|---|
+| Polices : taille, couleur, import | 3 polices au choix | À l'import, vérifie que la police contient les accents et les caractères japonais (Ōkami, Pokémon). Sinon, prévois une police de secours automatique, pour ne pas afficher des carrés vides à la place des lettres. |
+| Fonds : couleurs, motifs (carrés, ronds), direction et vitesse, vidéo | Fait | Mets l'animation en pause quand un jeu est lancé et quand l'écran est éteint : elle n'a pas à consommer de batterie en arrière-plan. |
+| Fond par console ou par jeu (inspiré de Yisoo) | Teinte par console faite | Pour les jeux, réutilise les *fanarts* du scraping : ScreenScraper en fournit pour beaucoup de jeux, donc l'utilisateur n'a rien à chercher. |
+| Thèmes complets créés par l'utilisateur, choix séparé pour les consoles et les ROMs | Fait (« Style des consoles » et « Affichage / Visuel des jeux ») | Le format de pack (2.7) peut avoir deux parties indépendantes, `consoles/` et `jeux/`, pour mélanger deux thèmes. |
+| Modèles 3D par jeu, consoles réalistes en 3D, CD ou cartouche | CD / cartouche fait | Voir 6.4. |
+| Import d'image avec recadrage | Import fait, pas de recadrage | Indispensable : les images trouvées sur Internet n'ont jamais le bon format. Une bibliothèque comme uCrop le fait très bien, inutile de la recoder. |
+| Musique et bruitages en MP3, WAV… | Fait | Pour les bruitages, privilégie OGG ou WAV : un MP3 joué par SoundPool peut avoir un léger retard, très visible sur un son de déplacement. |
+
+### 6.4 Le cas des modèles 3D
+
+C'est la seule idée du document que je repousserais, pour trois raisons :
+
+1. **Il n'existe pas de base de modèles 3D par jeu.** Il faudrait que chaque utilisateur fabrique ou trouve ses modèles.
+2. **Le coût** : un moteur 3D (Filament, SceneView) alourdit l'app et vide la batterie, alors qu'un launcher doit être léger.
+3. **Une alternative donne 80 % de l'effet** : ScreenScraper fournit des boîtes en 3D déjà rendues (`box-3D`) et des images de support (CD, cartouche). Une boîte qui pivote légèrement au survol, avec la tranche et le dos, se fait en 2D.
+
+Le style 3DS (petite scène animée par jeu) peut revenir plus tard sous forme de **vidéo courte** dans un pack de thème : même résultat visuel, coût bien plus faible.
+
+### 6.5 Organisation des jeux et dossiers
+
+| Ta demande | Maquette | Avis |
+|---|---|---|
+| Dossiers et sous-dossiers | Dossiers faits | **Limite la profondeur à 2 niveaux** et affiche le chemin (Dossiers › Rétro › 16-bit). Au-delà, naviguer à la manette devient pénible et on se perd. |
+| Onglet « Dossier » à côté d'« Émulateur » | Fait (touche Y) | — |
+| Genres prédéfinis + personnalisés | Fait (genre modifiable, dossiers par genre) | Les genres prédéfinis doivent venir du scraping. Les genres perso s'ajoutent dans la fiche du jeu, comme dans la maquette (liste de suggestions). |
+| Page de garde : appui sur une case vide → pop-up (jeu, app, dossier, raccourci) | Fait | — |
+| Dossiers personnalisables : nom, image, couleur, GIF / vidéo | Nom et image faits | Pour les GIF, préfère une courte vidéo MP4 ou WebP animé : c'est 5 à 10 fois plus léger qu'un GIF pour la même animation. |
+| Recherche d'applis et de jeux | Applis faite | Fais **une seule recherche globale** (applis + jeux + dossiers) plutôt qu'une par section : on ne sait pas toujours si ce qu'on cherche est une appli ou un jeu (Stardew Valley existe dans les deux). |
+
+### 6.6 Onboarding et accessibilité
+
+| Ta demande | Maquette | Avis |
+|---|---|---|
+| Pop-up au premier lancement, guide optionnel | Fait | — |
+| Guide interactif (émulateurs, ROMs, customisation) | Fait en 3 étapes | Reste à 3 ou 4 étapes maximum : un guide long est passé sans être lu. Les détails vont dans les guides par émulateur. |
+| Bouton « + » en bas à droite, masquable | Fait | — |
+| Base d'émulateurs téléchargeables (inspiré d'Obtainium) | Fait (liste) | **Attention au Play Store** : la permission d'installer des APK (`REQUEST_INSTALL_PACKAGES`) est réservée par Google aux applis dont c'est la fonction principale, et une appli qui l'utilise peut être refusée. Solution : dans la version Play Store, ouvrir la page officielle de l'émulateur (Play Store ou GitHub) ; dans la version GitHub, proposer l'installation complète. Ne jamais héberger les APK toi-même. |
+| Guides / vidéos par émulateur | Fait (liste) | Renvoie vers les wikis officiels et garde un résumé texte hors ligne. Les vidéos YouTube deviennent vite obsolètes quand les émulateurs changent. |
+| Combos de touches (ex. L+R pour le menu d'import) | Fait (L+R ou Select+Start) | Ces combos ne marchent que quand Kapsul est à l'écran. Pendant une partie, l'émulateur reçoit les touches : les intercepter demanderait un service d'accessibilité, très surveillé par Google. Évite aussi les combos déjà pris par RetroArch (Select + Start ouvre souvent son menu en jeu). |
+
+### 6.7 Tes mots-clés : simplicité, clarté, sobriété, modernité, créativité
+
+Ton document contient beaucoup d'options. C'est une force, à condition que **le launcher reste simple tant qu'on ne touche à rien**. Deux règles pour tenir ces mots-clés :
+
+- **Des réglages par défaut qui suffisent** : carrousel, forme arrondie, pas de contour, pas de musique, fond teinté. Quelqu'un qui ne va jamais dans les paramètres doit trouver Kapsul beau et clair.
+- **Un niveau « Avancé »** dans les paramètres : les options de base visibles (mode, thème, fond, sons, manette), le reste (dimensions, direction des motifs, combos, police importée) caché derrière « Plus d'options ». Sinon la page des paramètres devient le contraire de « sobre ».
+
