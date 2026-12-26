@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Téléchargement des jaquettes (libretro-thumbnails). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Voir les applis installées (section Applis, jeux Android, choix de l'émulateur). -->
     <queries>
         <package android:name="org.ppsspp.ppsspp" />
@@ -49,5 +52,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- Interface du second écran, si la console refuse les fenêtres Presentation. -->
+        <activity
+            android:name=".SecondActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:taskAffinity="com.kapsul.launcher.second" />
     </application>
 </manifest>

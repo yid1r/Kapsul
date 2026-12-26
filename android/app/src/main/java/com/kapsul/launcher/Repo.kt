@@ -143,9 +143,12 @@ object Repo {
         }
     }
 
+    private val IMAGE_EXT = setOf("png", "jpg", "jpeg", "webp")
+
     fun scanRoms(ctx: Context, tree: Uri, exts: Set<String>): List<Rom> {
         val root = DocumentFile.fromTreeUri(ctx, tree) ?: return emptyList()
-        val out = mutableListOf<Rom>()
+        val found = mutableListOf<Pair<String, DocumentFile>>()
+        val images = HashMap<String, Uri>()
         fun walk(dir: DocumentFile, depth: Int) {
             for (f in dir.listFiles()) {
                 if (f.isDirectory) {
@@ -153,14 +156,27 @@ object Repo {
                     continue
                 }
                 val n = f.name ?: continue
-                if (n.substringAfterLast('.', "").lowercase() in exts) out += Rom(cleanTitle(n), n, f.uri)
+                val ext = n.substringAfterLast('.', "").lowercase()
+                when (ext) {
+                    in exts -> found += n to f
+                    in IMAGE_EXT -> images.putIfAbsent(n.substringBeforeLast('.').lowercase(), f.uri)
+                }
             }
         }
         return try {
-            walk(root, 0); out.sortedBy { it.title.lowercase() }
+            walk(root, 0)
+            found.map { (n, f) -> Rom(cleanTitle(n), n, f.uri, images[n.substringBeforeLast('.').lowercase()]) }
+                .sortedBy { it.title.lowercase() }
         } catch (_: Exception) {
             emptyList()
         }
+    }
+
+    /** Chemin lisible d'un dossier choisi (« ROMs/gba »), pour l'afficher. */
+    fun folderLabel(uri: Uri): String = try {
+        DocumentsContract.getTreeDocumentId(uri).substringAfter(':').ifEmpty { "racine" }
+    } catch (_: Exception) {
+        uri.lastPathSegment ?: "?"
     }
 
     /** « Sonic Rush (Europe) [b].nds » devient « Sonic Rush ». */
@@ -169,4 +185,12 @@ object Repo {
         .replace('_', ' ')
         .trim()
         .ifEmpty { name }
+}
+
+fun Repo.fileName(ctx: android.content.Context, uri: android.net.Uri): String = try {
+    ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0) else null
+    } ?: uri.lastPathSegment ?: "Fichier"
+} catch (_: Exception) {
+    uri.lastPathSegment ?: "Fichier"
 }

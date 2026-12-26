@@ -12,8 +12,8 @@ android {
         applicationId = "com.kapsul.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.2.0"
     }
 
     buildTypes {
@@ -33,6 +33,15 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // Image d'Android pour Robolectric, téléchargée à l'avance si le réseau bloque son téléchargement.
+        val robo = System.getenv("ROBOLECTRIC_DEPS_DIR")
+        if (robo != null) unitTests.all {
+            it.systemProperty("robolectric.offline", "true")
+            it.systemProperty("robolectric.dependency.dir", robo)
+        }
+    }
 }
 
 dependencies {
@@ -44,4 +53,11 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
+
+    // Tests sur la JVM (Robolectric) : rendu des écrans et captures, sans appareil.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("org.robolectric:nativeruntime-dist-compat") { version { strictly("1.0.15") } }
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
