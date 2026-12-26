@@ -5,3 +5,15 @@ Launcher Android pour consoles portables : pensé pour la manette, personnalisab
 - **[Concept et plan de construction](docs/CONCEPT.md)** : le modèle, les améliorations argumentées, l'architecture et la feuille de route.
 - **[Cahier des charges](docs/CAHIER-DES-CHARGES.md)** : la liste des fonctionnalités voulues.
 - **[Prototype interactif](prototype/index.html)** : ouvrir le fichier dans un navigateur. Flèches pour naviguer, Entrée pour valider (maintenir pour modifier), Échap pour revenir, Q / E pour changer de section, O pour les paramètres. Une manette branchée fonctionne aussi.
+
+## Application Android (v0.1)
+
+Le code est dans `android/` (Kotlin, Jetpack Compose). Pour compiler : installer le SDK Android, puis `cd android && ./gradlew assembleRelease`. L'APK se trouve dans `android/app/build/outputs/apk/release/`. GitHub Actions compile aussi l'APK à chaque modification de `android/` (onglet Actions, artefact `kapsul-apk`).
+
+Ce que fait la v0.1 :
+- Trois sections (Accueil, Émulateurs, Applis) avec L / R, à la manette ou au toucher.
+- Peut être choisi comme écran d'accueil d'Android.
+- Émulateurs : carrousel des consoles. On choisit un dossier de jeux par console (bouton Y), Kapsul trouve les ROMs et les ouvre avec l'émulateur installé, ou laisse Android proposer un choix.
+- Jeux Android détectés automatiquement.
+- Applis : toutes les applis, recherche, épinglage à l'accueil (X ou appui long).
+- Paramètres (Start) : style des boutons Xbox / Nintendo / PlayStation, bouton qui valide, choix du launcher par défaut.
