@@ -15,7 +15,11 @@ data class GameSystem(
     val color: Long,
     val extensions: Set<String>,
     val emulators: List<String>,
+    /** Cœurs RetroArch proposés (nom de fichier sans « _libretro_android.so »), le premier par défaut. */
+    val cores: List<Pair<String, String>> = emptyList(),
 )
+
+val RETROARCH = listOf("com.retroarch.aarch64", "com.retroarch", "com.retroarch.ra32")
 
 const val ANDROID_ID = "android"
 
@@ -28,9 +32,12 @@ val SYSTEMS = listOf(
     GameSystem("nds", "Nintendo DS", "DS", "Nintendo", 0xFF8D97A5, setOf("nds", "zip"), listOf("me.magnum.melonds")),
     GameSystem("3ds", "Nintendo 3DS", "3DS", "Nintendo", 0xFFC8102E, setOf("3ds", "cci", "cia", "3dsx"), listOf("org.azahar_emu.azahar", "io.github.lime3ds.android")),
     GameSystem("dc", "Dreamcast", "Dreamcast", "Sega", 0xFFE86A1C, setOf("chd", "gdi", "cdi"), listOf("com.flycast.emulator")),
-    GameSystem("gba", "Game Boy Advance", "GBA", "Nintendo", 0xFF4B3AA6, setOf("gba", "zip"), emptyList()),
-    GameSystem("snes", "Super Nintendo", "SNES", "Nintendo", 0xFF7D73C3, setOf("sfc", "smc", "zip"), emptyList()),
-    GameSystem("md", "Mega Drive", "Mega Drive", "Sega", 0xFFC9302C, setOf("md", "gen", "smd", "bin", "zip"), emptyList()),
+    GameSystem("gba", "Game Boy Advance", "GBA", "Nintendo", 0xFF4B3AA6, setOf("gba", "zip"), RETROARCH,
+        listOf("mgba" to "mGBA", "vbam" to "VBA-M", "gpsp" to "gpSP")),
+    GameSystem("snes", "Super Nintendo", "SNES", "Nintendo", 0xFF7D73C3, setOf("sfc", "smc", "zip"), RETROARCH,
+        listOf("snes9x" to "Snes9x", "snes9x2010" to "Snes9x 2010", "bsnes" to "bsnes")),
+    GameSystem("md", "Mega Drive", "Mega Drive", "Sega", 0xFFC9302C, setOf("md", "gen", "smd", "bin", "zip"), RETROARCH,
+        listOf("genesis_plus_gx" to "Genesis Plus GX", "picodrive" to "PicoDrive")),
 )
 
 class AppEntry(val label: String, val pkg: String, val activity: String, val isGame: Boolean) {

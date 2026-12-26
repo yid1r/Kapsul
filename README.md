@@ -14,6 +14,7 @@ Ce que fait la v0.1 :
 - Trois sections (Accueil, Émulateurs, Applis) avec L / R, à la manette ou au toucher.
 - Peut être choisi comme écran d'accueil d'Android.
 - Émulateurs : carrousel des consoles. On choisit un dossier de jeux par console (bouton Y), Kapsul trouve les ROMs et les ouvre avec l'émulateur installé, ou laisse Android proposer un choix.
+- GBA, SNES et Mega Drive se lancent dans RetroArch avec le cœur choisi dans les paramètres (mGBA, Snes9x et Genesis Plus GX par défaut). Le cœur doit être téléchargé une fois dans RetroArch, et le dossier des jeux doit être sur la mémoire interne ou la carte SD.
 - Jeux Android détectés automatiquement.
 - Applis : toutes les applis, recherche, épinglage à l'accueil (X ou appui long).
 - Paramètres (Start) : style des boutons Xbox / Nintendo / PlayStation, bouton qui valide, choix du launcher par défaut.

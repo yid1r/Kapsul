@@ -55,7 +55,7 @@ class LauncherState(
             val list = withContext(Dispatchers.IO) { Repo.loadApps(ctx) }
             apps = list
             withContext(Dispatchers.IO) {
-                SYSTEMS.forEach { emuLabels[it.id] = Repo.emulatorLabel(ctx, it) }
+                refreshLabels()
                 list.forEach { Repo.loadIcon(ctx, it) }
             }
         }
@@ -65,6 +65,25 @@ class LauncherState(
         load()
         SYSTEMS.forEach { s -> folder(s.id)?.let { scan(s, it) } }
     }
+
+    private fun refreshLabels() = SYSTEMS.forEach { emuLabels[it.id] = Repo.emulatorLabel(ctx, it, core(it)) }
+
+    /** Cœur RetroArch choisi pour une console, ou null si elle n'en utilise pas. */
+    fun core(s: GameSystem): String? {
+        if (s.cores.isEmpty()) return null
+        val saved = prefs.getString("core_${s.id}", null)
+        return s.cores.firstOrNull { it.first == saved }?.first ?: s.cores.first().first
+    }
+
+    private fun cycleCore(s: GameSystem, d: Int) {
+        val i = s.cores.indexOfFirst { it.first == core(s) }
+        val next = s.cores[(i + d + s.cores.size) % s.cores.size].first
+        prefs.edit().putString("core_${s.id}", next).apply()
+        coreVersion++
+        scope.launch(Dispatchers.IO) { refreshLabels() }
+    }
+
+    var coreVersion by mutableIntStateOf(0)
 
     private var loadedAt = 0L
 
@@ -147,7 +166,8 @@ class LauncherState(
             androidGames.getOrNull(i)?.let(::launchApp); return
         }
         val rom = roms[s.id]?.getOrNull(i) ?: return
-        if (!Repo.launchRom(ctx, s, rom)) toast = "Aucun émulateur installé ne peut ouvrir ce jeu"
+        val r = Repo.launchRom(ctx, s, rom, core(s))
+        if (r is Repo.Launch.Failed) toast = r.message
     }
 
     fun openHomeItem(item: HomeItem) {
@@ -175,10 +195,13 @@ class LauncherState(
             confirmRight = !confirmRight
             prefs.edit().putBoolean("confirm_right", confirmRight).apply()
         },
+        *SYSTEMS.filter { it.cores.isNotEmpty() }.map { s ->
+            Row("Cœur RetroArch ${s.short}", { coreVersion; s.cores.first { it.first == core(s) }.second }) { d -> cycleCore(s, d) }
+        }.toTypedArray(),
         Row("Rescanner les jeux et les applis", { null }) { rescan() },
         Row("Définir Kapsul comme launcher", { null }) { Repo.start(ctx, Intent(Settings.ACTION_HOME_SETTINGS)) },
         Row("Réglages Android", { null }) { Repo.start(ctx, Intent(Settings.ACTION_SETTINGS)) },
-        Row("Version", { "0.1.0" }) { },
+        Row("Version", { "0.1.1" }) { },
     )
 
     private fun settingsInput(a: Act) {

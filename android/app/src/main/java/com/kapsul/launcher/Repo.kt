@@ -7,6 +7,9 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.Settings
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import androidx.documentfile.provider.DocumentFile
@@ -54,32 +57,89 @@ object Repo {
         false
     }
 
-    fun emulatorLabel(ctx: Context, sys: GameSystem): String? {
+    fun emulatorLabel(ctx: Context, sys: GameSystem, core: String?): String? {
         val pkg = sys.emulators.firstOrNull { installed(ctx, it) } ?: return null
-        return try {
+        val name = try {
             val pm = ctx.packageManager
             pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
         } catch (_: Exception) {
             pkg
         }
+        val coreName = sys.cores.firstOrNull { it.first == core }?.second
+        return if (pkg in RETROARCH && coreName != null) "$name · $coreName" else name
+    }
+
+    sealed interface Launch {
+        data object Ok : Launch
+        data class Failed(val message: String) : Launch
+    }
+
+    /**
+     * RetroArch ne lit pas les adresses content:// : il lui faut le chemin du fichier.
+     * On le déduit de l'identifiant du document (« primary:ROMs/gba/jeu.gba » ou « 1234-ABCD:… » pour une carte SD).
+     */
+    fun filePath(uri: Uri): String? {
+        val id = try {
+            DocumentsContract.getDocumentId(uri)
+        } catch (_: Exception) {
+            return null
+        }
+        if (uri.authority != "com.android.externalstorage.documents") return null
+        val volume = id.substringBefore(':', "")
+        val rel = id.substringAfter(':', "")
+        if (volume.isEmpty()) return null
+        val root = if (volume.equals("primary", true)) Environment.getExternalStorageDirectory().path else "/storage/$volume"
+        return if (rel.isEmpty()) root else "$root/$rel"
+    }
+
+    private fun launchRetroArch(ctx: Context, pkg: String, core: String, rom: Rom): Launch {
+        val path = filePath(rom.uri)
+            ?: return Launch.Failed("RetroArch a besoin d'un dossier sur la mémoire interne ou la carte SD")
+        val pm = ctx.packageManager
+        val apk = try {
+            pm.getApplicationInfo(pkg, 0).sourceDir
+        } catch (_: Exception) {
+            return Launch.Failed("RetroArch n'est pas installé")
+        }
+        val sdcard = Environment.getExternalStorageDirectory().path
+        val external = "$sdcard/Android/data/$pkg/files"
+        val intent = Intent(Intent.ACTION_MAIN)
+            .setClassName(pkg, "com.retroarch.browser.retroactivity.RetroActivityFuture")
+            .putExtra("ROM", path)
+            .putExtra("LIBRETRO", "/data/data/$pkg/cores/${core}_libretro_android.so")
+            .putExtra("CONFIGFILE", "$external/retroarch.cfg")
+            .putExtra("IME", Settings.Secure.getString(ctx.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD))
+            .putExtra("DATADIR", "/data/data/$pkg")
+            .putExtra("APK", apk)
+            .putExtra("SDCARD", sdcard)
+            .putExtra("EXTERNAL", external)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        return try {
+            ctx.startActivity(intent); Launch.Ok
+        } catch (_: Exception) {
+            Launch.Failed("RetroArch n'a pas pu être lancé")
+        }
     }
 
     /** Ouvre la ROM avec le premier émulateur installé, sinon laisse Android proposer les applis capables de l'ouvrir. */
-    fun launchRom(ctx: Context, sys: GameSystem, rom: Rom): Boolean {
+    fun launchRom(ctx: Context, sys: GameSystem, rom: Rom, core: String?): Launch {
+        if (core != null) {
+            RETROARCH.firstOrNull { installed(ctx, it) }?.let { return launchRetroArch(ctx, it, core, rom) }
+        }
         val base = Intent(Intent.ACTION_VIEW)
             .setDataAndType(rom.uri, "application/octet-stream")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         for (pkg in sys.emulators) {
-            if (!installed(ctx, pkg)) continue
+            if (pkg in RETROARCH || !installed(ctx, pkg)) continue
             try {
-                ctx.startActivity(Intent(base).setPackage(pkg)); return true
+                ctx.startActivity(Intent(base).setPackage(pkg)); return Launch.Ok
             } catch (_: ActivityNotFoundException) {
             }
         }
         return try {
-            ctx.startActivity(Intent.createChooser(base, "Ouvrir ${rom.title} avec").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+            ctx.startActivity(Intent.createChooser(base, "Ouvrir ${rom.title} avec").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); Launch.Ok
         } catch (_: Exception) {
-            false
+            Launch.Failed("Aucun émulateur installé ne peut ouvrir ce jeu")
         }
     }
 
