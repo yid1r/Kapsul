@@ -1,5 +1,8 @@
 package com.kapsul.launcher
 
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -21,13 +24,18 @@ import java.text.Normalizer
 
 const val HOME_COLS = 6
 const val APP_COLS = 8
-const val VERSION = "0.3.0"
+const val VERSION = "0.4.0"
 
 /** Ce que l'activité sait faire pour l'état : ouvrir les sélecteurs de fichiers d'Android. */
 interface Pickers {
     fun folder(sysId: String)
     fun image(target: String)
     fun audio()
+    fun video()
+    /** Autorise et configure un widget ; [done] reçoit son identifiant, ou null si l'utilisateur a refusé. */
+    fun bindWidget(info: android.appwidget.AppWidgetProviderInfo, done: (Int?) -> Unit)
+    fun deleteWidget(id: Int)
+    fun widgetView(id: Int): android.view.View?
 }
 
 /** Réglages : une ligne d'une catégorie des Paramètres. */
@@ -38,14 +46,24 @@ sealed class SRow(val label: String) {
     class Action(label: String, val value: () -> String? = { null }, val run: () -> Unit) : SRow(label)
     /** Nuancier : des carrés de couleur, plus un carré « personnalisée » qui ouvre la roue. */
     class Colors(label: String, val get: () -> String, val set: (String) -> Unit, val opts: List<Pair<String, Long>>, val custom: () -> Unit) : SRow(label)
+    /** Titre d'un groupe (non sélectionnable). */
+    class Header(label: String) : SRow(label)
+    /** Une option d'une liste à choix unique affichée de haut en bas. */
+    class Opt(label: String, val selected: () -> Boolean, val choose: () -> Unit) : SRow(label)
 }
 
-class SCat(val name: String, val rows: List<SRow>)
+/** `icon` : nom de l'icône dessinée dans la grille des catégories. */
+class SCat(val name: String, val icon: String, val rows: List<SRow>)
 
 /** Couleurs de sélection proposées. */
 val ACCENTS = listOf(
     "yellow" to 0xFFFFC94AL, "orange" to 0xFFFF8A3DL, "red" to 0xFFFF5A5AL, "pink" to 0xFFFF6FB1L, "purple" to 0xFFB58CFFL,
     "blue" to 0xFF5AB0FFL, "cyan" to 0xFF4FE0E0L, "green" to 0xFF4FE08AL, "white" to 0xFFF2F5F8L,
+)
+
+/** Couleurs du texte proposées. */
+val TEXT_COLORS = listOf(
+    "white" to 0xFFF2F5F8L, "cream" to 0xFFFFF1D6L, "grey" to 0xFFC9D1DBL, "yellow" to 0xFFFFE08AL, "cyan" to 0xFFA8F0F0L, "pink" to 0xFFFFC2DDL,
 )
 
 fun hexColor(v: Long) = "#%06X".format(v and 0xFFFFFF)
@@ -80,7 +98,6 @@ class LauncherState(
     val emuLabels = mutableStateMapOf<String, String?>()
     var recent by mutableStateOf(lines("recent"))
     var folders by mutableStateOf(loadFolders())
-    var background by mutableStateOf<ImageBitmap?>(null)
     var secondDisplay by mutableStateOf<String?>(null)
 
     /** Accueil : liste ordonnée de clés (« @resume », « @wifi »…, « paquet/activité », « console|uri »). */
@@ -95,7 +112,23 @@ class LauncherState(
 
     // ---------- Plateformes ----------
     var customSystems by mutableStateOf(loadCustomSystems())
-    val allSystems get() = BASE_SYSTEMS + EXTRA_SYSTEMS + customSystems
+    /** Nom et couleur changés par l'utilisateur, par plateforme. */
+    private var sysEdits by mutableStateOf(loadSysEdits())
+    private var sysCacheKey: Pair<Any, Any>? = null
+    private var sysCache: List<GameSystem> = emptyList()
+    val allSystems: List<GameSystem>
+        get() {
+            val c = customSystems; val e = sysEdits
+            val k = sysCacheKey
+            if (k == null || k.first !== c || k.second !== e) {
+                sysCache = (BASE_SYSTEMS + EXTRA_SYSTEMS + c).map { s ->
+                    val ed = e[s.id] ?: return@map s
+                    s.copy(name = ed.first ?: s.name, short = ed.first ?: s.short, color = ed.second ?: s.color)
+                }
+                sysCacheKey = c to e
+            }
+            return sysCache
+        }
     fun sys(id: String) = allSystems.firstOrNull { it.id == id }
     var systemIds by mutableStateOf(lines("systems").ifEmpty { BASE_SYSTEMS.map { it.id } })
     val systems: List<GameSystem> get() = systemIds.mapNotNull(::sys)
@@ -126,6 +159,17 @@ class LauncherState(
     var toast by mutableStateOf<String?>(null)
     var moving by mutableStateOf<Moving?>(null)
     var colorPick by mutableStateOf<ColorPick?>(null)
+    var picker by mutableStateOf<Picker?>(null)
+    var pickSel by mutableIntStateOf(0)
+    var pickQuery by mutableStateOf("")
+    var pickSearchRequest by mutableIntStateOf(0)
+    var crop by mutableStateOf<CropJob?>(null)
+    /** Paramètres cachés le temps de regarder le fond d'écran. */
+    var previewBg by mutableStateOf(false)
+    /** Écran en hauteur (téléphone tenu droit) : moins de colonnes, éléments plus grands. */
+    var portrait by mutableStateOf(false)
+    /** Largeur / hauteur de l'écran, pour recadrer les fonds. */
+    var screenRatio by mutableFloatStateOf(16f / 9f)
     var pickH by mutableFloatStateOf(0f)
     var pickS by mutableFloatStateOf(1f)
     var pickV by mutableFloatStateOf(1f)
@@ -135,13 +179,17 @@ class LauncherState(
     var cardShape by mutableStateOf(str("card_shape", "wide"))
     var size by mutableStateOf(str("size", "m"))
     var shape by mutableStateOf(str("shape", "rounded"))
-    var gamesLayout by mutableStateOf(str("games_layout", "list"))
+    var gamesLayout by mutableStateOf(str("games_layout", "list").let { if (it == "covers") "grid" else it })
+    var coverShape by mutableStateOf(str("cover_shape", "box"))
+    var gameSheet by mutableStateOf(prefs.getBoolean("game_sheet", true))
     var hints by mutableStateOf(prefs.getBoolean("hints", true))
-    var smooth by mutableStateOf(prefs.getBoolean("smooth", true))
+    var tabStyle by mutableStateOf(str("tabs", "both"))
+    var textSize by mutableStateOf(str("text_size", "m"))
+    var textColor by mutableStateOf(str("text_color", "white"))
     var cardStyle by mutableStateOf(str("card_style", "color"))
     var accent by mutableStateOf(str("accent", "yellow"))
     var bg by mutableStateOf(str("bg", "tint"))
-    var bgAnim by mutableStateOf(prefs.getBoolean("bg_anim", true))
+    var bgVideo by mutableStateOf(prefs.getString("bg_video", null)?.let(Uri::parse))
     var download by mutableStateOf(prefs.getBoolean("download", true))
     var sfxLevel by mutableIntStateOf(prefs.getInt("sfx", 5))
     var musicUri by mutableStateOf(prefs.getString("music", null)?.let(Uri::parse))
@@ -154,6 +202,8 @@ class LauncherState(
     val nintendoLayout get() = layout == "nintendo"
 
     fun accentColor(): Long = parseColor(accent) ?: ACCENTS.firstOrNull { it.first == accent }?.second ?: ACCENTS[0].second
+    fun textColorValue(): Long = parseColor(textColor) ?: TEXT_COLORS.firstOrNull { it.first == textColor }?.second ?: TEXT_COLORS[0].second
+    fun textScale(): Float = when (textSize) { "s" -> 1f; "l" -> 1.32f; "xl" -> 1.5f; else -> 1.15f }
 
     fun load() {
         loadedAt = System.currentTimeMillis()
@@ -172,7 +222,6 @@ class LauncherState(
         sfx.init()
         load()
         systems.forEach { s -> folder(s.id)?.let { scan(s, it) } }
-        if (bg == "image") covers.loadBackground(null) { background = it }
         music.set(musicUri, musicLevel)
     }
 
@@ -206,7 +255,7 @@ class LauncherState(
             Repo.standalone(ctx, s).forEach { p -> add(MenuItem(Repo.appLabel(ctx, p)) { setEmu(s, "pkg:$p"); then?.invoke() }) }
             if (ra != null) s.cores.forEach { (id, name) -> add(MenuItem("RetroArch · $name") { setEmu(s, "ra:$id"); then?.invoke() }) }
             add(MenuItem("Autre appli…") {
-                showMenu("Appli pour ${s.short}", apps.map { a -> MenuItem(a.label) { setEmu(s, "pkg:${a.pkg}"); then?.invoke() } })
+                openPicker("Appli pour ${s.name}", apps.map { a -> PickItem(a.pkg + "/" + a.activity, a.label, app = a) { setEmu(s, "pkg:${a.pkg}"); then?.invoke() } })
             })
             add(MenuItem("Demander à chaque lancement") { setEmu(s, "ask"); then?.invoke() })
         }
@@ -255,22 +304,44 @@ class LauncherState(
     }
 
     private fun addSystemMenu() {
-        val hidden = (BASE_SYSTEMS + EXTRA_SYSTEMS + customSystems).filter { it.id !in systemIds }
-        showMenu("Ajouter une plateforme", hidden.map { s -> MenuItem("${s.name}  ·  ${s.maker}") { addSystem(s) } } +
-            MenuItem("Plateforme personnalisée…") { customSystemDialog() })
+        val hidden = allSystems.filter { it.id !in systemIds }
+        showMenu("Ajouter une plateforme", listOf(MenuItem("Créer une plateforme…") { customSystemDialog() }) +
+            hidden.map { s -> MenuItem("${s.name}  ·  ${s.maker}") { addSystem(s) } })
     }
+
+    private fun loadSysEdits(): Map<String, Pair<String?, Long?>> = try {
+        val o = JSONObject(str("sys_edits", "{}"))
+        o.keys().asSequence().associateWith { k ->
+            val e = o.getJSONObject(k)
+            (if (e.has("name")) e.getString("name") else null) to (if (e.has("color")) e.getLong("color") else null)
+        }
+    } catch (_: Exception) {
+        emptyMap()
+    }
+
+    private fun editSystem(id: String, name: String? = null, color: Long? = null) {
+        val old = sysEdits[id]
+        sysEdits = sysEdits + (id to ((name ?: old?.first) to (color ?: old?.second)))
+        val o = JSONObject()
+        sysEdits.forEach { (k, v) -> o.put(k, JSONObject().apply { v.first?.let { put("name", it) }; v.second?.let { put("color", it) } }) }
+        put("sys_edits", o.toString())
+    }
+
+    private fun parseExt(ext: String) = ext.split(',', ' ', ';').map { it.trim().trimStart('.').lowercase() }.filter { it.isNotEmpty() }.toSet()
 
     private fun customSystemDialog() {
         text = TextDialog("Nom de la plateforme", "") { name ->
             val n = name.trim()
             if (n.isEmpty()) return@TextDialog
             text = TextDialog("Extensions des jeux, séparées par des virgules (ex. : rom, bin, zip)", "") { ext ->
-                val exts = ext.split(',', ' ', ';').map { it.trim().trimStart('.').lowercase() }.filter { it.isNotEmpty() }.toSet()
+                val exts = parseExt(ext)
                 if (exts.isEmpty()) { toast = "Il faut au moins une extension"; return@TextDialog }
                 val s = GameSystem("c" + System.currentTimeMillis(), n, n, "Personnalisée", FOLDER_COLORS[customSystems.size % FOLDER_COLORS.size], exts)
                 customSystems = customSystems + s
                 saveCustomSystems()
                 addSystem(s)
+                // Puis, comme pour les autres : l'émulateur, puis le dossier des jeux.
+                emulatorMenu(s) { askFolder(s) }
             }
         }
     }
@@ -300,11 +371,11 @@ class LauncherState(
 
     private val gameCache = HashMap<String, Pair<List<Any?>, List<Game>>>()
 
-    private fun appGame(a: AppEntry) = Game("$ANDROID_ID|${a.pkg}/${a.activity}", BASE_SYSTEMS[0], a.label, a.pkg, null, a)
+    private fun appGame(a: AppEntry) = Game("$ANDROID_ID|${a.pkg}/${a.activity}", sys(ANDROID_ID) ?: BASE_SYSTEMS[0], a.label, a.pkg, null, a)
 
     fun gamesOf(s: GameSystem): List<Game> {
-        val src: List<Any?> = if (s.id == ANDROID_ID) listOf(apps, gameTags, notGameTags) else listOf(roms[s.id])
-        gameCache[s.id]?.let { (k, v) -> if (k.size == src.size && k.indices.all { k[it] === src[it] }) return v }
+        val src: List<Any?> = if (s.id == ANDROID_ID) listOf(s, apps, gameTags, notGameTags) else listOf(s, roms[s.id])
+        gameCache[s.id]?.let { (k, v) -> if (k.size == src.size && k[0] == src[0] && (1 until k.size).all { k[it] === src[it] }) return v }
         val list = if (s.id == ANDROID_ID) apps.filter(::isAndroidGame).map(::appGame)
         else roms[s.id].orEmpty().map { Game("${s.id}|${it.uri}", s, it.title, it.fileName, it, null) }
         gameCache[s.id] = src to list
@@ -334,16 +405,19 @@ class LauncherState(
         is Shelf.Sys -> ordered(shelf.id, gamesOf(shelf.sys))
         is Shelf.Folder -> folders.firstOrNull { it.id == shelf.id }?.keys.orEmpty().mapNotNull(::gameByKey)
         Shelf.Recent -> recent.mapNotNull(::gameByKey)
-        Shelf.NewFolder -> emptyList()
+        Shelf.NewFolder, Shelf.AddSystem -> emptyList()
     }
+
+    /** Nombre de cases de la liste des jeux : les dossiers ont une case « + » à la fin. */
+    fun gameSlots(s: Shelf) = gamesOf(s).size + if (s is Shelf.Folder) 1 else 0
 
     fun count(shelf: Shelf): Int? = when (shelf) {
         is Shelf.Sys -> if (shelf.sys.id != ANDROID_ID && folder(shelf.sys.id) == null) null else gamesOf(shelf).size
-        Shelf.NewFolder -> null
+        Shelf.NewFolder, Shelf.AddSystem -> null
         else -> gamesOf(shelf).size
     }
 
-    fun shelves(): List<Shelf> = if (tab == "consoles") systems.map { Shelf.Sys(it) }
+    fun shelves(): List<Shelf> = if (tab == "consoles") systems.map<GameSystem, Shelf> { Shelf.Sys(it) } + Shelf.AddSystem
     else listOf<Shelf>(Shelf.Recent) + folders.map { Shelf.Folder(it) } + Shelf.NewFolder
 
     fun currentShelf(): Shelf = shelves().let { it[shelfSel.coerceIn(0, it.lastIndex)] }
@@ -399,6 +473,29 @@ class LauncherState(
         }
     }
 
+    /** Ajouter des jeux ou des applis à un dossier, depuis le dossier lui-même. */
+    fun addToFolderMenu(folderId: String) {
+        val f = folders.firstOrNull { it.id == folderId } ?: return
+        fun inF(k: String) = folders.firstOrNull { it.id == folderId }?.keys?.contains(k) == true
+        showMenu("Ajouter à « ${f.name} »", buildList {
+            add(MenuItem("Des applis") {
+                openPicker("Applis dans « ${f.name} »", apps.map { a ->
+                    val k = "$ANDROID_ID|${a.pkg}/${a.activity}"
+                    PickItem(k, a.label, app = a, checked = { inF(k) }) { toggleIn(folderId, k) }
+                }, multi = true)
+            })
+            val withGames = systems.filter { it.id != ANDROID_ID && gamesOf(it).isNotEmpty() }
+            if (withGames.isEmpty()) add(MenuItem("Des jeux (aucune plateforme n'a encore de jeux)") { })
+            withGames.forEach { s ->
+                add(MenuItem("Des jeux ${s.name}") {
+                    openPicker("Jeux ${s.short} dans « ${f.name} »", gamesOf(s).map { g ->
+                        PickItem(g.key, g.title, game = g, checked = { inF(g.key) }) { toggleIn(folderId, g.key) }
+                    }, multi = true)
+                })
+            }
+        })
+    }
+
     private fun folderMenuFor(key: String, title: String) = MenuItem("Ajouter à un dossier…") {
         showMenu("Ajouter « $title » à", folders.filter { it.id != FAV_ID }.map { f ->
             MenuItem((if (key in f.keys) "✓ " else "") + f.name) { toggleIn(f.id, key) }
@@ -419,13 +516,101 @@ class LauncherState(
 
     val pinned: List<String> get() = home
 
+    private fun span(key: String, def: Int) = prefs.getInt("span_$key", def)
+
+    private fun shelfOf(key: String): Shelf? = when {
+        key.startsWith("@sys:") -> sys(key.removePrefix("@sys:"))?.let { Shelf.Sys(it) }
+        key == "@folder:recent" -> Shelf.Recent
+        key.startsWith("@folder:") -> folders.firstOrNull { it.id == key.removePrefix("@folder:") }?.let { Shelf.Folder(it) }
+        else -> null
+    }
+
+    /** Éléments de l'accueil, puis la case « + ». */
     fun homeItems(): List<HomeItem> = home.mapNotNull { key ->
         when {
             key == "@resume" -> recent.firstOrNull()?.let(::gameByKey)?.let { HomeItem.GameItem(it, key, resume = true) }
+            key.startsWith("@sys:") || key.startsWith("@folder:") -> shelfOf(key)?.let { HomeItem.ShelfItem(it, key) }
+            key.startsWith("@widget:") -> key.removePrefix("@widget:").toIntOrNull()?.let { HomeItem.Widget(it, key, str("wlabel_$it", "Widget"), span(key, 3)) }
+            key.startsWith("@img:") -> HomeItem.Picture(key.removePrefix("@img:"), key, span(key, 2))
             key.startsWith("@") -> HOME_ACTIONS.firstOrNull { it.first == key }?.let { HomeItem.Action(it.second, it.third, key) }
             '|' in key -> gameByKey(key)?.let { HomeItem.GameItem(it, key) }
             else -> apps.firstOrNull { it.pkg + "/" + it.activity == key }?.let { HomeItem.App(it, key) }
         }
+    } + HomeItem.Add
+
+    private fun addHome(key: String, label: String) {
+        if (key !in home) saveHome(home + key)
+        toast = "$label ajouté à l'accueil"
+        homeSel = homeItems().indexOfFirst { it.key == key }.coerceAtLeast(0)
+    }
+
+    /** Case « + » de l'accueil : que veut-on ajouter ? */
+    fun addHomeMenu() {
+        showMenu("Ajouter à l'accueil", buildList {
+            add(MenuItem("Une appli") {
+                openPicker("Applis à l'accueil", apps.map { a ->
+                    val k = a.pkg + "/" + a.activity
+                    PickItem(k, a.label, app = a, checked = { k in home }) { togglePin(k, a.label) }
+                }, multi = true)
+            })
+            add(MenuItem("Une console") {
+                showMenu("Console à l'accueil", systems.map { s -> MenuItem(s.name) { addHome("@sys:${s.id}", s.name) } })
+            })
+            add(MenuItem("Un jeu") {
+                val withGames = systems.filter { gamesOf(it).isNotEmpty() }
+                if (withGames.isEmpty()) toast = "Aucun jeu trouvé pour l'instant"
+                else showMenu("Jeu de quelle plateforme ?", withGames.map { s ->
+                    MenuItem(s.name) {
+                        openPicker("Jeux ${s.short} à l'accueil", gamesOf(s).map { g ->
+                            PickItem(g.key, g.title, game = g, checked = { g.key in home }) { togglePin(g.key, g.title) }
+                        }, multi = true)
+                    }
+                })
+            })
+            add(MenuItem("Un dossier") {
+                showMenu("Dossier à l'accueil", listOf(MenuItem(Shelf.Recent.name) { addHome("@folder:recent", Shelf.Recent.name) }) +
+                    folders.map { f -> MenuItem(f.name) { addHome("@folder:${f.id}", f.name) } })
+            })
+            add(MenuItem("Un widget") { widgetPicker() })
+            add(MenuItem("Une image ou un GIF") { pickers.image("home") })
+            val missing = buildList {
+                if ("@resume" !in home) add(MenuItem("Reprendre le dernier jeu") { addHome("@resume", "« Reprendre »") })
+                HOME_ACTIONS.filter { it.first !in home }.forEach { (k, l, _) -> add(MenuItem(l) { addHome(k, l) }) }
+            }
+            if (missing.isNotEmpty()) add(MenuItem("Un raccourci (Wi‑Fi, Bluetooth, Reprendre…)") { showMenu("Raccourci à l'accueil", missing) })
+        })
+    }
+
+    private fun widgetPicker() {
+        val mgr = android.appwidget.AppWidgetManager.getInstance(ctx)
+        val list = try { mgr.installedProviders } catch (_: Exception) { emptyList() }
+        if (list.isEmpty()) { toast = "Aucun widget disponible"; return }
+        val d = ctx.resources.displayMetrics.densityDpi
+        openPicker("Choisir un widget", list.map { info ->
+            val label = try { info.loadLabel(ctx.packageManager) } catch (_: Exception) { info.provider.className }
+            val icon = try { info.loadIcon(ctx, d)?.toBitmap(144, 144)?.asImageBitmap() } catch (_: Exception) { null }
+            PickItem(info.provider.flattenToString(), label, icon = icon) {
+                pickers.bindWidget(info) { id ->
+                    if (id == null) toast = "Widget non ajouté"
+                    else { put("wlabel_$id", label); addHome("@widget:$id", label) }
+                }
+            }
+        })
+    }
+
+    fun addHomePicture(uri: Uri) = covers.copyHomeImage(uri) { name ->
+        if (name == null) toast = "Image illisible" else addHome("@img:$name", "Image")
+    }
+
+    private fun removeHome(item: HomeItem) {
+        saveHome(home - item.key)
+        when (item) {
+            is HomeItem.Widget -> pickers.deleteWidget(item.id)
+            is HomeItem.Picture -> java.io.File(covers.homeDir, item.file).delete()
+            else -> {}
+        }
+        toast = (if (item is HomeItem.GameItem && item.resume) "« Reprendre »" else item.label.ifEmpty { "Image" }) + " retiré de l'accueil"
+        homeSel = homeSel.coerceAtMost((homeItems().size - 1).coerceAtLeast(0))
     }
 
     fun togglePin(key: String, label: String) {
@@ -434,13 +619,6 @@ class LauncherState(
         toast = if (inside) "$label retiré de l'accueil" else "$label ajouté à l'accueil"
     }
 
-    private fun addShortcutMenu() {
-        val missing = buildList {
-            if ("@resume" !in home) add(MenuItem("Reprendre le dernier jeu") { togglePin("@resume", "« Reprendre »") })
-            HOME_ACTIONS.filter { it.first !in home }.forEach { (k, l, _) -> add(MenuItem(l) { togglePin(k, l) }) }
-        }
-        if (missing.isEmpty()) toast = "Tous les raccourcis sont déjà à l'accueil" else showMenu("Ajouter à l'accueil", missing)
-    }
 
     fun filteredApps(): List<AppEntry> {
         val q = norm(query.trim())
@@ -477,8 +655,11 @@ class LauncherState(
         recent = (listOf(g.key) + recent.filter { it != g.key }).take(30)
         put("recent", recent.joinToString("\n"))
         if (g.app != null) return launchApp(g.app)
-        val r = Repo.launchRom(ctx, g.sys, g.rom!!, emuChoice(g.sys))
-        if (r is Repo.Launch.Failed) toast = r.message
+        when (val r = Repo.launchRom(ctx, g.sys, g.rom!!, emuChoice(g.sys))) {
+            is Repo.Launch.Failed -> toast = r.message
+            Repo.Launch.NeedEmulator -> emulatorMenu(g.sys) { launch(g) }
+            Repo.Launch.Ok -> {}
+        }
     }
 
     fun openHomeItem(item: HomeItem) {
@@ -486,12 +667,24 @@ class LauncherState(
             is HomeItem.App -> launchApp(item.app)
             is HomeItem.GameItem -> launch(item.game)
             is HomeItem.Action -> if (!Repo.start(ctx, Intent(item.action))) toast = "Réglage indisponible sur cet appareil"
+            is HomeItem.ShelfItem -> openShelf(item.shelf)
+            HomeItem.Add -> addHomeMenu()
+            is HomeItem.Widget, is HomeItem.Picture -> {}
         }
+    }
+
+    /** Ouvre une console ou un dossier depuis un raccourci de l'accueil. */
+    private fun openShelf(s: Shelf) {
+        section = Section.EMU
+        tab = if (s is Shelf.Sys) "consoles" else "dossiers"
+        shelfSel = shelves().indexOfFirst { it.id == s.id }.coerceAtLeast(0)
+        activateShelf(s)
     }
 
     private fun activateShelf(s: Shelf) {
         when {
             s == Shelf.NewFolder -> newFolder(null)
+            s == Shelf.AddSystem -> addSystemMenu()
             s is Shelf.Sys && s.sys.id != ANDROID_ID && folder(s.sys.id) == null ->
                 if (emuChoice(s.sys) == null) emulatorMenu(s.sys) { askFolder(s.sys) } else askFolder(s.sys)
             else -> { open = s; game = 0 }
@@ -499,14 +692,14 @@ class LauncherState(
     }
 
     fun goHome() {
-        settingsOpen = false; menu = null; text = null; open = null; moving = null; colorPick = null
+        settingsOpen = false; menu = null; text = null; open = null; moving = null; colorPick = null; picker = null; crop = null; previewBg = false
         section = Section.HOME; homeSel = 0; blurRequest++
     }
 
     // ---------- Déplacement (manette ou doigt) ----------
     private fun startMove(m: Moving) {
         moving = m
-        toast = "Déplacez avec la croix ou le doigt, puis validez"
+        toast = "Déplacez avec la croix ou le doigt. A, ou toucher l'élément : terminer"
     }
 
     /** Liste concernée, position courante, colonnes et façon d'écrire le nouvel ordre. */
@@ -529,7 +722,7 @@ class LauncherState(
             val list = shelf?.let(::gamesOf).orEmpty()
             val xmb = open == null
             val idx = if (xmb) xmbSel[m.shelfId] ?: 0 else game
-            MoveCtx(list.size, idx, if (!xmb && gamesLayout == "covers") cols(6) else 1, true) { f, t ->
+            MoveCtx(list.size, idx, if (!xmb && gamesLayout == "grid") cols(6) else 1, !(!xmb && gamesLayout == "carousel")) { f, t ->
                 val keys = list.map { it.key }.moved(f, t)
                 when (shelf) {
                     is Shelf.Folder -> editFolder(shelf.id) { it.copy(keys = keys) }
@@ -568,6 +761,85 @@ class LauncherState(
         else if (target == c.index) { moving = null; toast = "Ordre enregistré" }
     }
 
+    // ---------- Sélecteur (applis, jeux, widgets) ----------
+    fun widgetView(id: Int) = pickers.widgetView(id)
+
+    fun openPicker(title: String, items: List<PickItem>, multi: Boolean = false) {
+        if (items.isEmpty()) { toast = "Rien à choisir"; return }
+        menu = null; pickQuery = ""; pickSel = 0
+        picker = Picker(title, items, multi)
+    }
+
+    fun pickItems(): List<PickItem> {
+        val p = picker ?: return emptyList()
+        val q = norm(pickQuery.trim())
+        return if (q.isEmpty()) p.items else p.items.filter { norm(it.label).contains(q) }
+    }
+
+    fun pickCols() = cols(7)
+
+    fun choose(it: PickItem) {
+        val p = picker ?: return
+        if (!p.multi) picker = null
+        it.run()
+    }
+
+    private fun pickerInput(a: Act) {
+        val list = pickItems()
+        when (a) {
+            Act.A -> list.getOrNull(pickSel)?.let(::choose)
+            Act.B -> if (pickQuery.isNotEmpty()) { pickQuery = ""; pickSel = 0 } else picker = null
+            Act.START -> picker = null
+            Act.Y -> pickSearchRequest++
+            else -> pickSel = move(pickSel, a, pickCols(), list.size)
+        }
+    }
+
+    // ---------- Images : choix puis recadrage ----------
+    /** Rapport largeur / hauteur d'une jaquette selon le format choisi. */
+    fun coverRatio() = if (coverShape == "box") .75f else 1f
+
+    fun cardRatio() = when (cardShape) { "square" -> 1f; "tall" -> .75f; else -> 1.6f }
+
+    /** Image choisie dans le sélecteur d'Android pour [target]. */
+    fun onImagePicked(target: String, uri: Uri) {
+        when {
+            target == "home" -> addHomePicture(uri)
+            target == "background" -> { crop = CropJob(uri, "bg:global", screenRatio, "Fond d'écran"); }
+            target.startsWith("cover:") -> {
+                val key = target.removePrefix("cover:")
+                when {
+                    key.startsWith("logo:") -> { covers.setCustom(key, uri); toast = "Logo enregistré" }
+                    key.startsWith("bg:") -> crop = CropJob(uri, key, screenRatio, "Fond d'écran")
+                    key.startsWith("btn:") -> crop = CropJob(uri, key, 1f, "Icône du bouton ${key.removePrefix("btn:").uppercase()}", round = true)
+                    key.startsWith("shelf:") -> crop = CropJob(uri, key, cardRatio(), "Image de la carte")
+                    else -> crop = CropJob(uri, key, coverRatio(), "Jaquette", round = coverShape == "cd")
+                }
+            }
+        }
+    }
+
+    /** Fin du recadrage : [bmp] recadrée, ou null pour garder l'image entière. */
+    fun finishCrop(bmp: android.graphics.Bitmap?) {
+        val job = crop ?: return
+        crop = null
+        if (bmp == null) covers.setCustom(job.key, job.uri) else covers.saveBitmap(job.key, bmp)
+        if (job.key == "bg:global") { bg = "image"; put("bg", "image") }
+        toast = "Image enregistrée"
+    }
+
+    /** Options d'image communes (carte, logo, fond) pour une console, un dossier ou un jeu. */
+    private fun imageItems(base: String, cardLabel: String?): List<MenuItem> = buildList {
+        if (cardLabel != null) {
+            add(MenuItem("$cardLabel…") { pickers.image("cover:$base") })
+            if (covers.hasCustom(base)) add(MenuItem("Retirer : $cardLabel") { covers.removeCustom(base) })
+        }
+        add(MenuItem("Logo…") { pickers.image("cover:logo:$base") })
+        if (covers.hasCustom("logo:$base")) add(MenuItem("Retirer le logo") { covers.removeCustom("logo:$base") })
+        add(MenuItem("Fond d'écran…") { pickers.image("cover:bg:$base") })
+        if (covers.hasCustom("bg:$base")) add(MenuItem("Retirer le fond d'écran") { covers.removeCustom("bg:$base") })
+    }
+
     // ---------- Menus (appui long) ----------
     private fun showMenu(title: String, items: List<MenuItem>) {
         if (items.isEmpty()) return
@@ -584,10 +856,7 @@ class LauncherState(
             if (inFolder != null) add(MenuItem("Retirer de « ${inFolder.name} »") { toggleIn(inFolder.id, g.key) })
             if (section != Section.HOME) add(MenuItem(if (g.key in home) "Retirer de l'accueil" else "Ajouter à l'accueil") { togglePin(g.key, g.title) })
             if (section == Section.EMU && shelf != null && shelf != Shelf.Recent) add(MenuItem("Déplacer") { startMove(Moving("games", shelf.id)) })
-            if (g.rom != null) {
-                add(MenuItem("Changer la jaquette…") { pickers.image("cover:" + g.key) })
-                if (covers.hasCustom(g.key)) add(MenuItem("Remettre la jaquette d'origine") { covers.removeCustom(g.key) })
-            }
+            addAll(imageItems(g.key, if (g.rom != null) "Jaquette" else null))
             g.app?.let { a -> add(MenuItem("Ne plus considérer comme un jeu") { toggleGameTag(a) }) }
         })
     }
@@ -596,6 +865,8 @@ class LauncherState(
         val k = a.pkg + "/" + a.activity
         showMenu(a.label, buildList {
             addAll(extra)
+            val gk = "$ANDROID_ID|$k"
+            add(MenuItem(if (isFav(gk)) "Retirer des favoris" else "Ajouter aux favoris") { toggleIn(FAV_ID, gk) })
             if (section != Section.HOME) add(MenuItem(if (k in home) "Retirer de l'accueil" else "Ajouter à l'accueil") { togglePin(k, a.label) })
             add(MenuItem(if (isAndroidGame(a)) "Ne plus considérer comme un jeu" else "Marquer comme jeu (section Android)") { toggleGameTag(a) })
             add(folderMenuFor("$ANDROID_ID|$k", a.label))
@@ -606,14 +877,22 @@ class LauncherState(
     }
 
     private fun homeMenu(it: HomeItem) {
-        val common = listOf(
-            MenuItem("Déplacer") { startMove(Moving("home")) },
-            MenuItem("Retirer de l'accueil") { togglePin(it.key, if (it is HomeItem.GameItem && it.resume) "« Reprendre »" else it.label) },
-        )
+        if (it == HomeItem.Add) return addHomeMenu()
+        val common = buildList {
+            add(MenuItem("Déplacer") { startMove(Moving("home")) })
+            add(MenuItem("Retirer de l'accueil") { removeHome(it) })
+            if (it is HomeItem.Widget || it is HomeItem.Picture) add(MenuItem("Taille : ${it.span} case${if (it.span > 1) "s" else ""} (changer)") {
+                put("span_${it.key}", if (it.span >= cols(HOME_COLS)) 1 else it.span + 1); home = home.toList()
+            })
+        }
         when (it) {
             is HomeItem.GameItem -> if (it.resume) showMenu("Reprendre · ${it.game.title}", common) else gameMenu(it.game, common)
             is HomeItem.App -> appMenu(it.app, common)
+            is HomeItem.ShelfItem -> showMenu(it.label, common)
+            is HomeItem.Widget -> showMenu(it.label, common)
+            is HomeItem.Picture -> showMenu("Image", common)
             is HomeItem.Action -> showMenu(it.label, common)
+            HomeItem.Add -> {}
         }
     }
 
@@ -625,9 +904,26 @@ class LauncherState(
                     add(MenuItem(if (folder(s.sys.id) == null) "Choisir le dossier des jeux" else "Changer le dossier des jeux") { pickers.folder(s.sys.id) })
                     folder(s.id)?.let { u -> add(MenuItem("Rescanner « ${Repo.folderLabel(u)} »") { scan(s.sys, u) }) }
                 }
-                add(MenuItem("Changer l'image…") { pickers.image("cover:shelf:${s.id}") })
-                if (covers.hasCustom("shelf:${s.id}")) add(MenuItem("Remettre l'image d'origine") { covers.removeCustom("shelf:${s.id}") })
+                add(MenuItem("Renommer") { text = TextDialog("Nouveau nom pour « ${s.name} »", s.name) { n -> if (n.isNotBlank()) editSystem(s.id, name = n.trim()) } })
+                add(MenuItem("Changer la couleur…") { openColorPick("Couleur de « ${s.name} »", s.color) { c -> editSystem(s.id, color = c) } })
+                addAll(imageItems("shelf:${s.id}", "Image de la carte"))
                 add(MenuItem("Déplacer") { startMove(Moving("systems")) })
+                if (customSystems.any { it.id == s.id }) {
+                    add(MenuItem("Modifier les extensions (${s.sys.extensions.joinToString(", ")})") {
+                        text = TextDialog("Extensions des jeux, séparées par des virgules", s.sys.extensions.joinToString(", ")) { ext ->
+                            val e = parseExt(ext)
+                            if (e.isEmpty()) return@TextDialog
+                            customSystems = customSystems.map { if (it.id == s.id) it.copy(extensions = e) else it }
+                            saveCustomSystems()
+                            sys(s.id)?.let { ns -> folder(s.id)?.let { scan(ns, it) } }
+                        }
+                    })
+                    add(MenuItem("Supprimer la plateforme") {
+                        customSystems = customSystems.filter { it.id != s.id }; saveCustomSystems()
+                        saveSystems(systemIds - s.id); shelfSel = shelfSel.coerceAtMost(systemIds.lastIndex)
+                        toast = "${s.name} supprimée"
+                    })
+                }
                 if (systemIds.size > 1) add(MenuItem("Masquer la plateforme") {
                     saveSystems(systemIds - s.id); shelfSel = shelfSel.coerceAtMost(systemIds.lastIndex)
                     toast = "${s.name} masquée (Paramètres › Plateformes pour la remettre)"
@@ -635,17 +931,18 @@ class LauncherState(
             })
             is Shelf.Folder -> showMenu(s.name, buildList {
                 add(MenuItem("Renommer") { text = TextDialog("Renommer « ${s.name} »", s.name) { n -> if (n.isNotBlank()) editFolder(s.id) { it.copy(name = n.trim()) } } })
+                add(MenuItem("Ajouter des jeux ou des applis…") { addToFolderMenu(s.id) })
                 add(MenuItem("Changer la couleur…") { openColorPick("Couleur de « ${s.name} »", s.color) { c -> editFolder(s.id) { it.copy(color = c) } } })
-                add(MenuItem("Changer l'image…") { pickers.image("cover:shelf:${s.id}") })
-                if (covers.hasCustom("shelf:${s.id}")) add(MenuItem("Remettre l'image d'origine") { covers.removeCustom("shelf:${s.id}") })
+                addAll(imageItems("shelf:${s.id}", "Image de la carte"))
                 add(MenuItem("Déplacer") { startMove(Moving("folders")) })
                 if (s.id != FAV_ID) add(MenuItem("Supprimer le dossier") {
                     saveFolders(folders.filter { it.id != s.id }); shelfSel = (shelfSel - 1).coerceAtLeast(0); open = null
                     toast = "Dossier supprimé (les jeux restent sur la console)"
                 })
             })
-            Shelf.Recent -> showMenu(s.name, listOf(MenuItem("Effacer l'historique") { recent = emptyList(); put("recent", "") }))
+            Shelf.Recent -> showMenu(s.name, listOf(MenuItem("Effacer l'historique") { recent = emptyList(); put("recent", "") }) + imageItems("shelf:recent", "Image de la carte"))
             Shelf.NewFolder -> newFolder(null)
+            Shelf.AddSystem -> addSystemMenu()
         }
     }
 
@@ -681,64 +978,95 @@ class LauncherState(
     private fun toggle(label: String, key: String, get: () -> Boolean, set: (Boolean) -> Unit, after: () -> Unit = {}) =
         SRow.Toggle(label, get, { set(it); put(key, it); after() })
 
+    /** Liste à choix unique affichée de haut en bas : un titre, puis une ligne par option. */
+    private fun radio(label: String, get: () -> String, choose: (String) -> Unit, opts: List<Pair<String, String>>): List<SRow> =
+        listOf(SRow.Header(label)) + opts.map { (id, l) -> SRow.Opt(l, { get() == id }) { choose(id) } }
+
+    private fun chooseBg(id: String) {
+        when (id) {
+            "image" -> if (covers.hasCustom("bg:global")) { bg = "image"; put("bg", "image") } else pickers.image("background")
+            "video" -> if (bgVideo != null) { bg = "video"; put("bg", "video") } else pickers.video()
+            else -> { bg = id; put("bg", id) }
+        }
+    }
+
+    private fun customButtonsMenu() = showMenu("Icônes personnalisées", listOf("a" to "A (valider)", "b" to "B (retour)", "x" to "X", "y" to "Y", "l" to "L", "r" to "R").map { (k, l) ->
+        MenuItem((if (covers.hasCustom("btn:$k")) "✓ " else "") + "Bouton $l…") {
+            buttons = "custom"; put("buttons", "custom")
+            pickers.image("cover:btn:$k")
+        }
+    } + MenuItem("Retirer les icônes personnalisées") {
+        listOf("a", "b", "x", "y", "l", "r").forEach { covers.removeCustom("btn:$it") }
+        buttons = "xbox"; put("buttons", "xbox")
+    })
+
     val settingsCats: List<SCat> = listOf(
-        SCat("Affichage", listOf(
+        SCat("Affichage", "display", listOf(
+            choice("Onglets du haut", "tabs", { tabStyle }, { tabStyle = it }, listOf("both" to "Icônes et texte", "icons" to "Icônes", "text" to "Texte")),
             choice("Menu des émulateurs", "menu_mode", { menuMode }, { menuMode = it; open = null }, listOf("carousel" to "Carrousel", "xmb" to "PSP (XMB)", "grid" to "Grille")),
             choice("Forme des consoles", "card_shape", { cardShape }, { cardShape = it }, listOf("wide" to "Rectangle", "square" to "Carré", "tall" to "Portrait")),
             choice("Style des consoles", "card_style", { cardStyle }, { cardStyle = it }, listOf("color" to "Couleur", "sober" to "Sobre", "outline" to "Contour")),
+            choice("Affichage des jeux", "games_layout", { gamesLayout }, { gamesLayout = it }, listOf("list" to "Liste", "grid" to "Grille", "carousel" to "Carrousel")),
+            choice("Format des jaquettes", "cover_shape", { coverShape }, { coverShape = it }, listOf("box" to "Jaquette", "square" to "Carré", "cd" to "CD")),
+            toggle("Fiche du jeu à côté de la liste", "game_sheet", { gameSheet }, { gameSheet = it }),
             choice("Taille des éléments", "size", { this@LauncherState.size }, { this@LauncherState.size = it }, listOf("s" to "Petite", "m" to "Moyenne", "l" to "Grande")),
             choice("Forme des icônes", "shape", { shape }, { shape = it }, listOf("rounded" to "Arrondie", "square" to "Carrée", "round" to "Ronde")),
-            choice("Affichage des jeux", "games_layout", { gamesLayout }, { gamesLayout = it }, listOf("list" to "Liste", "covers" to "Jaquettes")),
             toggle("Indications des boutons", "hints", { hints }, { hints = it }),
-            toggle("Animations fluides", "smooth", { smooth }, { smooth = it }),
         )),
-        SCat("Thème", listOf(
-            SRow.Colors("Couleur de sélection", { accent }, { accent = it; put("accent", it) }, ACCENTS) {
-                openColorPick("Couleur de sélection", accentColor()) { c -> accent = hexColor(c); put("accent", accent) }
+        SCat("Thème", "theme", listOf(
+            SRow.Colors("Couleur principale (sélection, boutons)", { accent }, { accent = it; put("accent", it) }, ACCENTS) {
+                openColorPick("Couleur principale", accentColor()) { c -> accent = hexColor(c); put("accent", accent) }
             },
-            choice("Fond d'écran", "bg", { bg }, { bg = it }, listOf("tint" to "Teinte de la console", "night" to "Nuit", "squares" to "Motif carrés", "dots" to "Motif points", "image" to "Image")) {
-                if (bg == "image" && background == null) covers.loadBackground(null) { b -> background = b; if (b == null) pickers.image("background") }
+            SRow.Colors("Couleur du texte", { textColor }, { textColor = it; put("text_color", it) }, TEXT_COLORS) {
+                openColorPick("Couleur du texte", textColorValue()) { c -> textColor = hexColor(c); put("text_color", textColor) }
             },
-            toggle("Fond animé", "bg_anim", { bgAnim }, { bgAnim = it }),
-            SRow.Action("Choisir une image de fond…") { pickers.image("background") },
+            choice("Taille du texte", "text_size", { textSize }, { textSize = it }, listOf("s" to "Petite", "m" to "Normale", "l" to "Grande", "xl" to "Très grande")),
+        ) + radio("Fond d'écran", { bg }, ::chooseBg, listOf(
+            "tint" to "Couleur de la console sélectionnée", "night" to "Nuit", "squares" to "Carreaux animés", "dots" to "Points animés",
+            "image" to "Image…", "video" to "Vidéo…",
+        )) + listOf(
+            SRow.Action("Changer l'image de fond…") { pickers.image("background") },
+            SRow.Action("Changer la vidéo de fond…") { pickers.video() },
+            SRow.Action("Aperçu du fond", { "cache les paramètres" }) { previewBg = true },
         )),
-        SCat("Accueil", listOf(
-            SRow.Toggle("Afficher « Reprendre »", { "@resume" in home }, { togglePin("@resume", "« Reprendre »") }),
-            SRow.Action("Ajouter un raccourci système…") { addShortcutMenu() },
-            SRow.Action("Astuce", { "maintenir sur un élément pour le déplacer ou le retirer" }) { },
-        )),
-        SCat("Plateformes", listOf(
-            SRow.Action("Ajouter une plateforme…", { "${systemIds.size} affichées" }) { addSystemMenu() },
+        SCat("Jeux et plateformes", "games", listOf(
+            SRow.Action("Ajouter ou créer une plateforme…", { "${systemIds.size} affichées" }) { addSystemMenu() },
             SRow.Action("Rescanner les jeux et les applis") { rescan() },
-            SRow.Action("Astuce", { "maintenir sur une plateforme pour l'émulateur, l'image, l'ordre" }) { },
-        )),
-        SCat("Jaquettes", listOf(
             toggle("Télécharger les jaquettes", "download", { download }, { download = it; covers.download = it }),
             SRow.Action("Réessayer les jaquettes manquantes") { covers.retryMissing(); toast = "Nouvelle recherche des jaquettes" },
+            SRow.Action("Astuce", { "maintenir sur une plateforme : émulateur, nom, images" }) { },
         )),
-        SCat("Sons", listOf(
+        SCat("Sons", "sound", listOf(
             SRow.Level("Effets sonores", { sfxLevel }, { sfxLevel = it; put("sfx", it) }),
             SRow.Action("Musique de fond", { musicUri?.let { Repo.fileName(ctx, it) } ?: "Aucune" }) { pickers.audio() },
             SRow.Level("Volume de la musique", { musicLevel }, { musicLevel = it; put("music_level", it); music.set(musicUri, it) }),
             SRow.Action("Retirer la musique") { setMusic(null) },
         )),
-        SCat("Manette", listOf(
+        SCat("Manette", "pad", listOf(
             choice("Disposition des boutons", "layout", { layout }, { layout = it }, listOf("nintendo" to "Nintendo (A à droite)", "xbox" to "Xbox (A en bas)")),
-            choice("Icônes des boutons", "buttons", { buttons }, { buttons = it }, listOf("xbox" to "Xbox", "nintendo" to "Nintendo", "ps" to "PlayStation")),
+            choice("Icônes des boutons", "buttons", { buttons }, { buttons = it }, listOf("xbox" to "Xbox", "nintendo" to "Nintendo", "ps" to "PlayStation", "custom" to "Personnalisées")),
+            SRow.Action("Icônes personnalisées…", { "vos propres images" }) { customButtonsMenu() },
         )),
-        SCat("Double écran", listOf(
+        SCat("Double écran", "dual", listOf(
             choice("Second écran", "screen2", { screen2 }, { screen2 = it }, listOf("details" to "Fiche détaillée", "nav" to "Navigation tactile", "off" to "Désactivé")) { dual?.refresh() },
             choice("Méthode d'affichage", "screen2_method", { screen2Method }, { screen2Method = it }, listOf("auto" to "Automatique", "window" to "Fenêtre", "activity" to "Activité")) { dual?.stop(); dual?.start() },
             SRow.Action("Écran détecté", { secondDisplay ?: "Aucun" }) { dual?.refresh() },
         )),
-        SCat("Système", listOf(
+        SCat("Système", "system", listOf(
             SRow.Action("Définir Kapsul comme launcher") { Repo.start(ctx, Intent(Settings.ACTION_HOME_SETTINGS)) },
             SRow.Action("Réglages Android") { Repo.start(ctx, Intent(Settings.ACTION_SETTINGS)) },
             SRow.Action("Version", { VERSION }) { },
         )),
     )
 
-    val settingsRows: List<SRow> get() = settingsCats[setCat].rows
+    private val backRow = SRow.Action("Retour") { setInRows = false }
+
+    /** Lignes de la catégorie ouverte, avec « Retour » en bas. */
+    val settingsRows: List<SRow> get() = settingsCats[setCat].rows + backRow
+
+    fun isBack(r: SRow) = r === backRow
+
+    fun catCols() = if (portrait) 2 else 4
 
     fun setMusic(uri: Uri?) {
         musicUri = uri
@@ -747,9 +1075,9 @@ class LauncherState(
         music.resume()
     }
 
-    fun setBackground(uri: Uri) {
-        bg = "image"; put("bg", "image")
-        covers.loadBackground(uri) { background = it }
+    fun setVideo(uri: Uri) {
+        bgVideo = uri; put("bg_video", uri.toString())
+        bg = "video"; put("bg", "video")
     }
 
     /** Index du carré sélectionné dans un nuancier ; le dernier (opts.size) est « personnalisée ». */
@@ -764,6 +1092,8 @@ class LauncherState(
             is SRow.Toggle -> r.set(!r.get())
             is SRow.Level -> r.set(if (activate) (if (r.get() >= 10) 0 else r.get() + 1) else (r.get() + d).coerceIn(0, 10))
             is SRow.Action -> if (activate) r.run()
+            is SRow.Opt -> if (activate) r.choose()
+            is SRow.Header -> {}
             is SRow.Colors -> {
                 val i = colorIndex(r)
                 if (activate) { if (i == r.opts.size) r.custom() }
@@ -775,13 +1105,20 @@ class LauncherState(
         }
     }
 
+    /** Ligne sélectionnable suivante (les titres de groupe sont sautés). */
+    private fun nextRow(from: Int, d: Int): Int {
+        val rows = settingsRows
+        var i = from + d
+        while (i in rows.indices && rows[i] is SRow.Header) i += d
+        return if (i in rows.indices) i else from
+    }
+
     private fun settingsInput(a: Act) {
         if (!setInRows) {
             when (a) {
-                Act.UP -> { setCat = (setCat - 1).coerceAtLeast(0); setSel = 0 }
-                Act.DOWN -> { setCat = (setCat + 1).coerceAtMost(settingsCats.lastIndex); setSel = 0 }
-                Act.RIGHT, Act.A -> { setInRows = true; setSel = 0 }
+                Act.A, Act.LONG -> { setInRows = true; setSel = nextRow(-1, 1) }
                 Act.B, Act.START -> settingsOpen = false
+                Act.UP, Act.DOWN, Act.LEFT, Act.RIGHT -> setCat = move(setCat, a, catCols(), settingsCats.size)
                 else -> {}
             }
             return
@@ -790,9 +1127,9 @@ class LauncherState(
         val r = rows.getOrNull(setSel) ?: return
         val adjustable = r is SRow.Choice || r is SRow.Level || r is SRow.Colors
         when (a) {
-            Act.UP -> setSel = (setSel - 1).coerceAtLeast(0)
-            Act.DOWN -> setSel = (setSel + 1).coerceAtMost(rows.lastIndex)
-            Act.LEFT -> if (adjustable) changeRow(r, -1, false) else setInRows = false
+            Act.UP -> setSel = nextRow(setSel, -1)
+            Act.DOWN -> setSel = nextRow(setSel, 1)
+            Act.LEFT -> if (adjustable) changeRow(r, -1, false)
             Act.RIGHT -> if (adjustable) changeRow(r, 1, false)
             Act.A, Act.LONG -> changeRow(r, 1, true)
             Act.B -> setInRows = false
@@ -803,9 +1140,12 @@ class LauncherState(
 
     // ---------- Entrées ----------
     /** Taille des éléments → nombre de colonnes des grilles. */
-    fun cols(base: Int) = when (size) { "s" -> base + 1; "l" -> base - 1; else -> base }
+    fun cols(base: Int): Int {
+        val c = when (size) { "s" -> base + 1; "l" -> base - 1; else -> base }
+        return if (portrait) (c / 2).coerceAtLeast(2) else c
+    }
 
-    private fun signature() = listOf(section, tab, shelfSel, open?.id, game, homeSel, appSel, setSel, setCat, setInRows, menuSel, menu, settingsOpen, xmbSel.toMap(), home, systemIds).hashCode()
+    private fun signature() = listOf(section, tab, shelfSel, open?.id, game, homeSel, appSel, setSel, setCat, setInRows, menuSel, menu, settingsOpen, xmbSel.toMap(), home, systemIds, pickSel, picker).hashCode()
 
     fun input(a: Act) {
         val before = signature()
@@ -820,7 +1160,9 @@ class LauncherState(
 
     private fun route(a: Act) {
         if (text != null) { if (a == Act.B) text = null; return }
+        if (crop != null) { if (a == Act.B) crop = null else cropInput?.invoke(a); return }
         if (colorPick != null) return colorInput(a)
+        if (picker != null && menu == null) return pickerInput(a)
         menu?.let { m ->
             when (a) {
                 Act.UP -> menuSel = (menuSel - 1).coerceAtLeast(0)
@@ -832,9 +1174,10 @@ class LauncherState(
             return
         }
         if (moving != null) return moveInput(a)
+        if (previewBg) { previewBg = false; return }
         if (settingsOpen) return settingsInput(a)
         when (a) {
-            Act.START -> { settingsOpen = true; setInRows = false; return }
+            Act.START -> { openSettings(); return }
             Act.L, Act.R -> {
                 val all = Section.entries
                 section = all[(section.ordinal + (if (a == Act.L) -1 else 1) + all.size) % all.size]
@@ -848,6 +1191,13 @@ class LauncherState(
             Section.EMU -> if (open != null) gamesInput(a) else shelfInput(a)
         }
     }
+
+    fun openSettings() {
+        settingsOpen = true; setInRows = false; previewBg = false
+    }
+
+    /** Recadrage : la croix déplace l'image, L / R zooment, A valide (fourni par l'écran de recadrage). */
+    var cropInput: ((Act) -> Unit)? = null
 
     private fun move(i: Int, a: Act, cols: Int, n: Int): Int {
         if (n == 0) return 0
@@ -867,7 +1217,7 @@ class LauncherState(
         when (a) {
             Act.A -> it?.let(::openHomeItem)
             Act.LONG -> it?.let(::homeMenu)
-            Act.X -> it?.let { i -> togglePin(i.key, i.label) }
+            Act.X -> it?.takeIf { i -> i != HomeItem.Add }?.let(::removeHome)
             else -> homeSel = move(homeSel, a, cols(HOME_COLS), items.size)
         }
         homeSel = homeSel.coerceIn(0, (homeItems().size - 1).coerceAtLeast(0))
@@ -882,7 +1232,7 @@ class LauncherState(
             Act.LONG -> app?.let { appMenu(it) }
             Act.X -> app?.let { togglePin(it.pkg + "/" + it.activity, it.label) }
             Act.B -> if (query.isNotEmpty()) { query = ""; appSel = 0 }
-            else -> appSel = move(appSel, a, APP_COLS, list.size)
+            else -> appSel = move(appSel, a, cols(APP_COLS), list.size)
         }
     }
 
@@ -923,16 +1273,26 @@ class LauncherState(
     private fun gamesInput(a: Act) {
         val s = open ?: return
         val list = gamesOf(s)
+        val n = gameSlots(s)
         val g = list.getOrNull(game)
-        val cl = if (gamesLayout == "covers") cols(6) else 1
+        val plus = s is Shelf.Folder && game == list.size
+        val cl = if (gamesLayout == "grid") cols(6) else 1
         when (a) {
-            Act.A -> g?.let(::launch)
+            Act.A -> if (plus) addToFolderMenu(s.id) else g?.let(::launch)
             Act.B -> open = null
             Act.X -> g?.let { toggleIn(FAV_ID, it.key) }
-            Act.Y -> { gamesLayout = if (gamesLayout == "list") "covers" else "list"; put("games_layout", gamesLayout) }
-            Act.LONG -> g?.let { gameMenu(it) } ?: shelfMenu(s)
-            Act.LEFT, Act.RIGHT -> if (cl > 1) game = move(game, a, cl, list.size)
-            else -> game = move(game, a, cl, list.size)
+            Act.Y -> {
+                gamesLayout = when (gamesLayout) { "list" -> "grid"; "grid" -> "carousel"; else -> "list" }
+                put("games_layout", gamesLayout)
+            }
+            Act.LONG -> if (plus) addToFolderMenu(s.id) else g?.let { gameMenu(it) } ?: shelfMenu(s)
+            Act.LEFT, Act.RIGHT -> when (gamesLayout) {
+                "carousel" -> game = move(game, a, 1, n)
+                "grid" -> game = move(game, a, cl, n)
+                else -> {}
+            }
+            Act.UP, Act.DOWN -> if (gamesLayout != "carousel") game = move(game, a, cl, n)
+            else -> {}
         }
     }
 
@@ -941,10 +1301,11 @@ class LauncherState(
     fun touch(i: Int) {
         when {
             menu != null -> { if (menuSel == i) input(Act.A) else menuSel = i }
+            picker != null -> { pickSel = i; pickItems().getOrNull(i)?.let(::choose) }
             moving != null -> moveTo(i)
             settingsOpen -> {
-                if (!setInRows) { setCat = i; setSel = 0 }
-                else { if (setSel == i) input(Act.A) else setSel = i }
+                if (!setInRows) { setCat = i; setInRows = true; setSel = nextRow(-1, 1) }
+                else { setSel = i; input(Act.A) }
             }
             section == Section.HOME -> { if (homeSel == i) input(Act.A) else homeSel = i }
             section == Section.APPS -> { if (appSel == i) input(Act.A) else appSel = i }
@@ -956,7 +1317,7 @@ class LauncherState(
 
     /** Appui long au doigt sur l'élément i : le sélectionner puis ouvrir son menu. */
     fun longTouch(i: Int) {
-        if (moving != null || menu != null) return
+        if (moving != null || menu != null || picker != null) return
         when {
             section == Section.HOME -> homeSel = i
             section == Section.APPS -> appSel = i

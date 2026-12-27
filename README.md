@@ -6,11 +6,24 @@ Launcher Android pour consoles portables : pensé pour la manette, personnalisab
 - **[Cahier des charges](docs/CAHIER-DES-CHARGES.md)** : la liste des fonctionnalités voulues.
 - **[Prototype interactif](prototype/index.html)** : ouvrir le fichier dans un navigateur. Flèches pour naviguer, Entrée pour valider (maintenir pour modifier), Échap pour revenir, Q / E pour changer de section, O pour les paramètres. Une manette branchée fonctionne aussi.
 
-## Application Android (v0.3)
+## Application Android (v0.4)
 
 Le code est dans `android/` (Kotlin, Jetpack Compose). Pour compiler : installer le SDK Android, puis `cd android && ./gradlew assembleRelease`. L'APK se trouve dans `android/app/build/outputs/apk/release/`. GitHub Actions compile aussi l'APK à chaque modification de `android/` (onglet Actions, artefact `kapsul-apk`).
 
 Captures (générées par `./gradlew testDebugUnitTest`, sans appareil) : [docs/screens](docs/screens).
+
+Nouveautés de la v0.4 (retour de l'issue #4) :
+- **Images** : le changement d'image (jaquette, carte, fond) fonctionne de nouveau, avec un **recadrage** (glisser et pincer, ou croix et L / R) ou « Image entière ». Chaque console, dossier et jeu peut avoir sa **jaquette ou image de carte**, son **logo** (remplace le nom) et son **propre fond d'écran** (appui long > Fond d'écran…).
+- **Bouton +** à la fin des consoles (ajouter ou créer une plateforme), dans les dossiers (ajouter des applis ou des jeux, plateforme par plateforme) et à l'accueil (appli, console, jeu, dossier, **widget**, **image ou GIF**, raccourcis Wi-Fi / Bluetooth / Reprendre…). Tout se retire par X ou appui long, y compris « Reprendre ». Widgets et images ont une taille réglable.
+- **« Autre appli… »** pour l'émulateur ouvre un sélecteur d'applis avec recherche. Le lancement direct est géré pour melonDS (stable et nightly), DraStic, PPSSPP, Dolphin, DuckStation, AetherSX2, Citra / Azahar / Lime3DS, Flycast, Mupen64Plus et Yaba Sanshiro : appuyer sur un jeu ne propose plus d'autres applis.
+- **Navigation au doigt** : carrousels (consoles et jeux) qui défilent librement avec élan, gestes rapides dans les listes, et le cadre de sélection suit l'élément pendant le défilement.
+- **Jeux** : Liste, Grille ou **Carrousel** (Y pour changer). Format des jaquettes au choix : boîte, carré ou **CD**. Fiche du jeu à côté de la liste désactivable.
+- **Moins d'infos** : plus de fabricant, de nombre de jeux ni d'émulateur sur les cartes ; elles restent sur l'écran 2.
+- **Paramètres** : d'abord les grandes sections en grosses tuiles, puis leurs réglages en pleine largeur avec « Retour » en bas (adapté aux petits écrans 4:3). Icône d'engrenage à la place du mot, onglets en icônes, texte ou les deux (maison, manette, carré).
+- **Thème** : couleur principale et **couleur du texte** clairement nommées, **taille du texte**, fond d'écran choisi dans une liste (teinte, nuit, carreaux, points, image, **vidéo**) avec **aperçu** sans quitter les paramètres. Les options « animations fluides » et « fond animé » sont retirées (toujours fluides, fonds animés directement dans la liste).
+- **Icônes de boutons personnalisées** (Manette > Icônes personnalisées).
+- **Téléphone à la verticale** : éléments plus grands, moins de colonnes.
+- Horloge retirée. Paramètres Plateformes et Jaquettes regroupés dans « Jeux et plateformes ». « Ajouter aux favoris » revenu sur les applis.
 
 Nouveautés de la v0.3 (retours des issues #2 et #3) :
 - **Disposition des boutons** Nintendo ou Xbox (Manette) : en Nintendo, A à droite valide et B en bas revient ; X et Y sont aussi inversés. Les icônes suivent.

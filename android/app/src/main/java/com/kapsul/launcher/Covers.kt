@@ -56,7 +56,7 @@ class Covers(private val ctx: Context, private val scope: CoroutineScope) {
     fun requestCustom(key: String) {
         if (key in images || !pending.add(key)) return
         scope.launch(Dispatchers.IO) {
-            val bmp = try { custom(key).takeIf { it.exists() }?.let { f -> decode { f.inputStream() } } } catch (_: Exception) { null }
+            val bmp = try { custom(key).takeIf { it.exists() }?.let { f -> decode(maxFor(key)) { f.inputStream() } } } catch (_: Exception) { null }
             withContext(Dispatchers.Main) { if (bmp != null) images[key] = bmp.asImageBitmap() else failed.add(key) }
         }
     }
@@ -96,13 +96,22 @@ class Covers(private val ctx: Context, private val scope: CoroutineScope) {
         }
     }
 
-    private fun decode(open: () -> InputStream?): Bitmap? {
+    /**
+     * Décode une image réduite à environ [max] pixels de large.
+     * (Le premier passage ne lit que les dimensions : decodeStream y renvoie toujours null.)
+     */
+    fun decode(max: Int = 360, open: () -> InputStream?): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        open()?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+        val stream = open() ?: return null
+        stream.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0) return null
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= 360) sample *= 2
+        while (bounds.outWidth / (sample * 2) >= max) sample *= 2
         return open()?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
     }
+
+    /** Taille de décodage selon l'usage : fonds d'écran en grand, le reste en vignette. */
+    private fun maxFor(key: String) = if (key.startsWith("bg:")) 1600 else if (key.startsWith("logo:")) 600 else 360
 
     fun setCustom(key: String, uri: Uri) {
         scope.launch(Dispatchers.IO) {
@@ -111,6 +120,32 @@ class Covers(private val ctx: Context, private val scope: CoroutineScope) {
             } catch (_: Exception) {
             }
             withContext(Dispatchers.Main) { forget(key) }
+        }
+    }
+
+    /** Enregistre une image déjà recadrée. */
+    fun saveBitmap(key: String, bmp: Bitmap) {
+        scope.launch(Dispatchers.IO) {
+            try {
+                custom(key).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            } catch (_: Exception) {
+            }
+            withContext(Dispatchers.Main) { forget(key) }
+        }
+    }
+
+    /** Images et GIF de l'accueil : copiés tels quels (pour garder l'animation). */
+    val homeDir = File(ctx.filesDir, "home").apply { mkdirs() }
+
+    fun copyHomeImage(uri: Uri, onDone: (String?) -> Unit) {
+        scope.launch(Dispatchers.IO) {
+            val name = "img" + System.currentTimeMillis()
+            val ok = try {
+                ctx.contentResolver.openInputStream(uri)?.use { i -> File(homeDir, name).outputStream().use { i.copyTo(it) } } != null
+            } catch (_: Exception) {
+                false
+            }
+            withContext(Dispatchers.Main) { onDone(if (ok) name else null) }
         }
     }
 

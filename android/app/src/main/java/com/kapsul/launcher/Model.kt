@@ -33,11 +33,11 @@ private fun c(vararg p: Pair<String, String>) = p.toList()
 val BASE_SYSTEMS = listOf(
     GameSystem(ANDROID_ID, "Jeux Android", "Android", "Google", 0xFF2FBF71, emptySet()),
     GameSystem("psp", "PSP", "PSP", "Sony", 0xFF4A6FA0, setOf("iso", "cso", "chd", "pbp"), listOf("org.ppsspp.ppssppgold", "org.ppsspp.ppsspp"), c("ppsspp" to "PPSSPP"), "Sony_-_PlayStation_Portable"),
-    GameSystem("ps2", "PlayStation 2", "PS2", "Sony", 0xFF2D5BD8, setOf("iso", "chd", "cso", "bin"), listOf("xyz.aethersx2.android"), thumbs = "Sony_-_PlayStation_2"),
+    GameSystem("ps2", "PlayStation 2", "PS2", "Sony", 0xFF2D5BD8, setOf("iso", "chd", "cso", "bin"), listOf("xyz.aethersx2.android", "xyz.aethersx2.custom"), thumbs = "Sony_-_PlayStation_2"),
     GameSystem("gc", "GameCube / Wii", "GameCube", "Nintendo", 0xFF6C4FD0, setOf("iso", "gcm", "rvz", "wbfs", "ciso"), listOf("org.dolphinemu.dolphinemu"), c("dolphin" to "Dolphin"), "Nintendo_-_GameCube"),
     GameSystem("psx", "PlayStation", "PS1", "Sony", 0xFF8A919C, setOf("chd", "cue", "pbp", "m3u", "iso"), listOf("com.github.stenzek.duckstation"), c("swanstation" to "SwanStation", "pcsx_rearmed" to "PCSX ReARMed"), "Sony_-_PlayStation"),
-    GameSystem("nds", "Nintendo DS", "DS", "Nintendo", 0xFF8D97A5, setOf("nds", "zip"), listOf("me.magnum.melonds"), c("melondsds" to "melonDS DS", "desmume" to "DeSmuME"), "Nintendo_-_Nintendo_DS"),
-    GameSystem("3ds", "Nintendo 3DS", "3DS", "Nintendo", 0xFFC8102E, setOf("3ds", "cci", "cia", "3dsx"), listOf("org.azahar_emu.azahar", "io.github.lime3ds.android"), thumbs = "Nintendo_-_Nintendo_3DS"),
+    GameSystem("nds", "Nintendo DS", "DS", "Nintendo", 0xFF8D97A5, setOf("nds", "zip"), listOf("me.magnum.melonds", "me.magnum.melonds.nightly", "com.dsemu.drastic"), c("melondsds" to "melonDS DS", "desmume" to "DeSmuME"), "Nintendo_-_Nintendo_DS"),
+    GameSystem("3ds", "Nintendo 3DS", "3DS", "Nintendo", 0xFFC8102E, setOf("3ds", "cci", "cia", "3dsx"), listOf("org.azahar_emu.azahar", "io.github.lime3ds.android", "org.citra.citra_emu", "org.citra.emu"), thumbs = "Nintendo_-_Nintendo_3DS"),
     GameSystem("dc", "Dreamcast", "Dreamcast", "Sega", 0xFFE86A1C, setOf("chd", "gdi", "cdi"), listOf("com.flycast.emulator"), c("flycast" to "Flycast"), "Sega_-_Dreamcast"),
     GameSystem("gba", "Game Boy Advance", "GBA", "Nintendo", 0xFF4B3AA6, setOf("gba", "zip"), cores = c("mgba" to "mGBA", "vbam" to "VBA-M", "gpsp" to "gpSP"), thumbs = "Nintendo_-_Game_Boy_Advance"),
     GameSystem("snes", "Super Nintendo", "SNES", "Nintendo", 0xFF7D73C3, setOf("sfc", "smc", "zip"), cores = c("snes9x" to "Snes9x", "snes9x2010" to "Snes9x 2010", "bsnes" to "bsnes"), thumbs = "Nintendo_-_Super_Nintendo_Entertainment_System"),
@@ -115,6 +115,14 @@ sealed interface Shelf {
         override val color = 0xFF5B6B80
     }
 
+    /** Case « + » à la fin des consoles : ajouter ou créer une plateforme. */
+    data object AddSystem : Shelf {
+        override val id = "addsys"
+        override val name = "Ajouter une plateforme"
+        override val short = "+"
+        override val color = 0xFF2A3442
+    }
+
     data object NewFolder : Shelf {
         override val id = "new"
         override val name = "Nouveau dossier"
@@ -131,11 +139,20 @@ class TextDialog(val title: String, val initial: String, val ok: (String) -> Uni
 sealed interface HomeItem {
     val label: String
     val key: String
+    /** Largeur en cases de la grille. */
+    val span: Int get() = 1
     data class App(val app: AppEntry, override val key: String) : HomeItem { override val label get() = app.label }
     data class Action(override val label: String, val action: String, override val key: String) : HomeItem
     data class GameItem(val game: Game, override val key: String, val resume: Boolean = false) : HomeItem {
         override val label get() = if (resume) "Reprendre" else game.title
     }
+    /** Raccourci vers une console ou un dossier. */
+    data class ShelfItem(val shelf: Shelf, override val key: String) : HomeItem { override val label get() = shelf.name }
+    data class Widget(val id: Int, override val key: String, override val label: String, override val span: Int) : HomeItem
+    /** Image ou GIF décoratif. */
+    data class Picture(val file: String, override val key: String, override val span: Int) : HomeItem { override val label get() = "" }
+    /** Case « + » : ajouter quelque chose à l'accueil. */
+    data object Add : HomeItem { override val label = "Ajouter"; override val key = "@add" }
 }
 
 /** Raccourcis système qu'on peut ajouter à l'accueil (clé, libellé, action Android). */
@@ -149,6 +166,26 @@ val HOME_ACTIONS = listOf(
 
 /** Ce qu'on est en train de déplacer (consoles, dossiers, jeux d'une étagère, éléments de l'accueil). */
 data class Moving(val kind: String, val shelfId: String? = null)
+
+/**
+ * Sélecteur plein écran avec recherche (applis, jeux, widgets…). `multi` : le sélecteur reste ouvert
+ * et chaque élément se coche ou se décoche ; sinon il se ferme au premier choix.
+ */
+class PickItem(
+    val key: String,
+    val label: String,
+    val app: AppEntry? = null,
+    val game: Game? = null,
+    val color: Long? = null,
+    val icon: ImageBitmap? = null,
+    val checked: () -> Boolean = { false },
+    val run: () -> Unit,
+)
+
+class Picker(val title: String, val items: List<PickItem>, val multi: Boolean = false)
+
+/** Recadrage d'une image choisie. `ratio` : largeur / hauteur du cadre ; `round` : cadre rond (CD). */
+class CropJob(val uri: Uri, val key: String, val ratio: Float, val title: String, val round: Boolean = false)
 
 /** Choix d'une couleur sur la roue. */
 class ColorPick(val title: String, val initial: Long, val ok: (Long) -> Unit)

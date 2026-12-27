@@ -74,39 +74,69 @@ class ScreensTest {
         press(Act.A)
         shot("03-jeux-psp-liste")
         press(Act.Y, Act.RIGHT)
-        shot("04-jeux-psp-jaquettes")
+        shot("04-jeux-psp-grille")
+        press(Act.Y)
+        shot("05-jeux-psp-carrousel")
         press(Act.LONG)
-        shot("05-menu-jeu")
-        press(Act.B, Act.B, Act.Y)
-        shot("06-dossiers")
+        shot("06-menu-jeu")
+        press(Act.B)
+        rule.runOnUiThread { st.coverShape = "cd"; st.gamesLayout = "grid" }
+        shot("07-jaquettes-cd")
+        rule.runOnUiThread { st.coverShape = "box"; st.gamesLayout = "list" }
+        press(Act.B, Act.Y)
+        rule.runOnUiThread { st.shelfSel = st.shelves().indexOfFirst { it.id == FAV_ID }; st.input(Act.A) }
+        shot("08-dossier-favoris")
+        press(Act.B)
         rule.runOnUiThread { st.menuMode = "xmb"; st.tab = "consoles"; st.shelfSel = 8 }
         press(Act.DOWN)
-        shot("07-mode-psp")
-        rule.runOnUiThread { st.menuMode = "grid"; st.cardStyle = "sober"; st.bg = "squares"; st.cardShape = "square" }
-        shot("08-grille-carree")
+        shot("09-mode-psp")
+        rule.runOnUiThread { st.menuMode = "grid"; st.cardStyle = "sober"; st.bg = "squares"; st.cardShape = "square"; st.shelfSel = st.shelves().lastIndex }
+        shot("10-grille-plus")
         press(Act.START)
-        shot("09-parametres")
-        press(Act.DOWN, Act.A)
-        shot("10-parametres-theme")
-        press(Act.LEFT, Act.LEFT)
-        rule.runOnUiThread { st.openColorPick("Couleur de sélection", 0xFF3FB0FF) { c -> st.accent = hexColor(c) } }
-        shot("11-roue-couleurs")
-        press(Act.RIGHT, Act.RIGHT, Act.A, Act.B, Act.B)
+        shot("11-parametres")
+        press(Act.RIGHT, Act.A)
+        shot("12-parametres-theme")
+        rule.runOnUiThread { st.openColorPick("Couleur principale", 0xFF3FB0FF) { c -> st.accent = hexColor(c) } }
+        shot("13-roue-couleurs")
+        press(Act.B, Act.B, Act.LEFT, Act.A)
+        shot("14-parametres-affichage")
+        press(Act.START)
         rule.runOnUiThread { st.menuMode = "carousel"; st.cardStyle = "color"; st.bg = "tint"; st.cardShape = "wide"; st.shelfSel = 3 }
-        press(Act.A)
-        shot("12-choix-emulateur")
-        press(Act.B, Act.L, Act.L)
-        shot("13-applis")
         press(Act.LONG)
-        shot("14-menu-appli")
-        press(Act.DOWN, Act.A, Act.R)
-        shot("15-accueil")
-        rule.runOnUiThread { st.hints = false }
+        shot("15-menu-console")
+        rule.runOnUiThread { st.menu = null; st.emulatorMenu(st.systems[3]) }
+        rule.runOnUiThread { st.menuSel = st.menu!!.items.indexOfFirst { it.label.startsWith("Autre appli") }; st.input(Act.A) }
+        shot("16-autre-appli")
+        press(Act.START, Act.L, Act.L)
+        shot("17-applis")
         press(Act.LONG)
-        shot("16-menu-accueil")
-        press(Act.A, Act.RIGHT)
-        shot("17-deplacement-accueil")
+        shot("18-menu-appli")
+        rule.runOnUiThread { st.menu = null; st.section = Section.HOME; st.homeSel = 0 }
+        shot("19-accueil")
+        rule.runOnUiThread { st.homeSel = st.homeItems().lastIndex }
         press(Act.A)
+        shot("20-accueil-ajouter")
+        rule.runOnUiThread { st.menu = null; st.hints = false; st.homeSel = 0 }
+        press(Act.LONG)
+        rule.runOnUiThread { st.menuSel = st.menu!!.items.indexOfFirst { it.label == "Déplacer" }; st.input(Act.A) }
+        press(Act.RIGHT)
+        shot("21-deplacement-accueil")
+        press(Act.A)
+        // Recadrage d'une image (fichier local).
+        val f = File(rule.activity.cacheDir, "test.png")
+        Bitmap.createBitmap(800, 500, Bitmap.Config.ARGB_8888).also { b ->
+            val c = android.graphics.Canvas(b); c.drawColor(0xFF305080.toInt())
+            val p = android.graphics.Paint().apply { color = 0xFFFFC94A.toInt() }
+            c.drawCircle(400f, 250f, 180f, p)
+            f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        rule.runOnUiThread { st.hints = true; st.crop = CropJob(android.net.Uri.fromFile(f), "gba|x", .75f, "Jaquette") }
+        shot("22-recadrage")
+        Thread.sleep(1500)
+        rule.runOnUiThread { st.cropInput?.invoke(Act.R) }
+        shot("22-recadrage")
+        press(Act.A)
+        rule.runOnUiThread { check(st.crop == null) }
     }
 
     /** Ordre personnalisé, plateformes et applis marquées comme jeux. */
@@ -153,10 +183,51 @@ class ScreensTest {
             st.section = Section.EMU; st.tab = "consoles"; st.shelfSel = 1; st.open = Shelf.Sys(st.systems[1]); st.game = 2
             rule.activity.setContent { SecondScreenUi(st) }
         }
-        shot("12-ecran2-fiche-jeu")
+        shot("e1-ecran2-fiche-jeu")
         rule.runOnUiThread { st.open = null; st.shelfSel = 8 }
-        shot("13-ecran2-fiche-console")
+        shot("e2-ecran2-fiche-console")
         rule.runOnUiThread { st.screen2 = "nav"; st.open = Shelf.Sys(st.systems[8]) }
-        shot("14-ecran2-navigation")
+        shot("e3-ecran2-navigation")
+    }
+
+}
+
+/** Téléphone tenu à la verticale. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [32], qualifiers = "w400dp-h860dp-port-xhdpi")
+class PortraitTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<MainActivity>()
+
+    private val st get() = Kapsul.state!!
+
+    private fun shot(name: String) {
+        rule.mainClock.autoAdvance = false
+        repeat(3) {
+            rule.mainClock.advanceTimeBy(400)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+        var bmp: Bitmap? = null
+        rule.runOnUiThread {
+            val v = rule.activity.window.decorView
+            bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(android.graphics.Canvas(it)) }
+        }
+        val dir = File("build/screens").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { bmp!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun portrait() {
+        rule.runOnUiThread {
+            st.download = false; st.covers.download = false
+            st.apps = listOf(AppEntry("Musique", "com.ex.music", "Main", false), AppEntry("Navigateur", "com.ex.web", "Main", false), AppEntry("Notes", "com.ex.notes", "Main", false))
+            st.toast = null
+        }
+        shot("p1-portrait-consoles")
+        rule.runOnUiThread { st.section = Section.HOME }
+        shot("p2-portrait-accueil")
+        rule.runOnUiThread { st.openSettings() }
+        shot("p3-portrait-parametres")
     }
 }

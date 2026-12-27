@@ -94,6 +94,7 @@ object Repo {
     sealed interface Launch {
         data object Ok : Launch
         data class Failed(val message: String) : Launch
+        data object NeedEmulator : Launch
     }
 
     /**
@@ -143,28 +144,79 @@ object Repo {
         }
     }
 
-    /** Ouvre la ROM avec l'émulateur choisi pour la plateforme ; à défaut, Android propose les applis capables de l'ouvrir. */
+    /**
+     * Façon d'ouvrir un jeu dans les émulateurs connus (comme le font les autres frontends) :
+     * activité à viser, et le jeu passé en donnée (adresse content://) et / ou en extra (adresse ou chemin du fichier).
+     */
+    private class Recipe(val activity: String? = null, val view: Boolean = true, val uriExtra: String? = null, val pathExtra: String? = null)
+
+    private val RECIPES = mapOf(
+        "com.dsemu.drastic" to Recipe(".DraSticActivity", view = false, pathExtra = "GAMEPATH"),
+        "me.magnum.melonds" to Recipe(".ui.emulator.EmulatorActivity", view = false, uriExtra = "uri", pathExtra = "PATH"),
+        "me.magnum.melonds.nightly" to Recipe("me.magnum.melonds.ui.emulator.EmulatorActivity", view = false, uriExtra = "uri", pathExtra = "PATH"),
+        "org.ppsspp.ppsspp" to Recipe(".PpssppActivity"),
+        "org.ppsspp.ppssppgold" to Recipe("org.ppsspp.ppsspp.PpssppActivity"),
+        "org.dolphinemu.dolphinemu" to Recipe(".ui.main.MainActivity", uriExtra = "AutoStartFile"),
+        "com.github.stenzek.duckstation" to Recipe(".EmulationActivity", uriExtra = "bootPath"),
+        "xyz.aethersx2.android" to Recipe(".EmulationActivity", uriExtra = "bootPath"),
+        "org.citra.citra_emu" to Recipe(".activities.EmulationActivity"),
+        "org.azahar_emu.azahar" to Recipe("org.citra.citra_emu.activities.EmulationActivity"),
+        "io.github.lime3ds.android" to Recipe(".activities.EmulationActivity"),
+        "com.flycast.emulator" to Recipe(".MainActivity"),
+        "org.mupen64plusae.v3.fzurita" to Recipe("paulscode.android.mupen64plusae.SplashActivity"),
+        "org.uoyabause.uoyabause" to Recipe("org.uoyabause.android.Yabause", uriExtra = "org.uoyabause.android.FileNameEx"),
+    )
+
+    private fun tryStart(ctx: Context, i: Intent): Boolean = try {
+        ctx.startActivity(i); true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
+
+    /** Ouvre la ROM dans l'appli [pkg] ; en dernier recours, ouvre l'appli seule (jamais une liste d'applis au hasard). */
+    private fun launchInApp(ctx: Context, pkg: String, rom: Rom): Launch {
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        val path = filePath(rom.uri)
+        val r = RECIPES[pkg]
+        fun base(view: Boolean) = Intent(if (view) Intent.ACTION_VIEW else Intent.ACTION_MAIN).addFlags(flags).apply {
+            if (view) setDataAndType(rom.uri, "application/octet-stream")
+            clipData = android.content.ClipData.newRawUri(rom.title, rom.uri)
+            if (r?.uriExtra != null) putExtra(r.uriExtra, rom.uri.toString())
+            if (r?.pathExtra != null && path != null) putExtra(r.pathExtra, path)
+        }
+        val tries = buildList {
+            if (r?.activity != null && (r.pathExtra == null || path != null || r.uriExtra != null)) {
+                val cls = if (r.activity.startsWith(".")) pkg + r.activity else r.activity
+                add(base(r.view).setClassName(pkg, cls))
+            }
+            add(base(true).setPackage(pkg))
+            add(Intent(Intent.ACTION_VIEW).setDataAndType(rom.uri, "*/*").addFlags(flags).setPackage(pkg))
+        }
+        if (tries.any { tryStart(ctx, it) }) return Launch.Ok
+        val open = ctx.packageManager.getLaunchIntentForPackage(pkg)
+        if (open != null && tryStart(ctx, open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)))
+            return Launch.Failed("${appLabel(ctx, pkg)} ne sait pas ouvrir un jeu directement : choisissez-le dans l'émulateur")
+        return Launch.Failed("${appLabel(ctx, pkg)} n'a pas pu être ouvert")
+    }
+
+    /** Ouvre la ROM avec l'émulateur choisi pour la plateforme. [Launch.NeedEmulator] : aucun émulateur trouvé, il faut en choisir un. */
     fun launchRom(ctx: Context, sys: GameSystem, rom: Rom, choice: String?): Launch {
-        val r = resolve(ctx, sys, choice)
-        if (r != null && r.startsWith("ra:")) {
+        val r = resolve(ctx, sys, choice) ?: return Launch.NeedEmulator
+        if (r.startsWith("ra:")) {
             val ra = retroArch(ctx) ?: return Launch.Failed("RetroArch n'est pas installé")
             return launchRetroArch(ctx, ra, r.removePrefix("ra:"), rom)
         }
-        val base = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(rom.uri, "application/octet-stream")
+        if (r.startsWith("pkg:")) {
+            val pkg = r.removePrefix("pkg:")
+            if (!installed(ctx, pkg)) return Launch.NeedEmulator
+            return launchInApp(ctx, pkg, rom)
+        }
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(rom.uri, "application/octet-stream")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (r != null && r.startsWith("pkg:")) {
-            try {
-                ctx.startActivity(Intent(base).setPackage(r.removePrefix("pkg:"))); return Launch.Ok
-            } catch (_: ActivityNotFoundException) {
-            } catch (_: SecurityException) {
-            }
-        }
-        return try {
-            ctx.startActivity(Intent.createChooser(base, "Ouvrir ${rom.title} avec").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); Launch.Ok
-        } catch (_: Exception) {
-            Launch.Failed("Aucun émulateur installé ne peut ouvrir ce jeu")
-        }
+        return if (tryStart(ctx, Intent.createChooser(view, "Ouvrir ${rom.title} avec").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) Launch.Ok
+        else Launch.Failed("Aucune appli ne peut ouvrir ce jeu")
     }
 
     private val IMAGE_EXT = setOf("png", "jpg", "jpeg", "webp")

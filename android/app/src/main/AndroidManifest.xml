@@ -12,6 +12,11 @@
         <package android:name="org.dolphinemu.dolphinemu" />
         <package android:name="com.github.stenzek.duckstation" />
         <package android:name="me.magnum.melonds" />
+        <package android:name="me.magnum.melonds.nightly" />
+        <package android:name="com.dsemu.drastic" />
+        <package android:name="org.citra.citra_emu" />
+        <package android:name="org.citra.emu" />
+        <package android:name="xyz.aethersx2.custom" />
         <package android:name="io.github.lime3ds.android" />
         <package android:name="org.azahar_emu.azahar" />
         <package android:name="com.flycast.emulator" />
