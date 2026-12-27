@@ -57,16 +57,38 @@ object Repo {
         false
     }
 
-    fun emulatorLabel(ctx: Context, sys: GameSystem, core: String?): String? {
-        val pkg = sys.emulators.firstOrNull { installed(ctx, it) } ?: return null
-        val name = try {
-            val pm = ctx.packageManager
-            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-        } catch (_: Exception) {
-            pkg
+    fun appLabel(ctx: Context, pkg: String): String = try {
+        val pm = ctx.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    } catch (_: Exception) {
+        pkg
+    }
+
+    fun retroArch(ctx: Context): String? = RETROARCH.firstOrNull { installed(ctx, it) }
+
+    /** Émulateurs autonomes connus et installés pour cette plateforme. */
+    fun standalone(ctx: Context, sys: GameSystem): List<String> = sys.emulators.filter { it !in RETROARCH && installed(ctx, it) }
+
+    /**
+     * Choix enregistré pour une plateforme : « ra:<cœur> » (RetroArch), « pkg:<paquet> » (une appli),
+     * « ask » (Android demande à chaque fois), ou null (automatique : émulateur connu, puis RetroArch, puis choix).
+     */
+    fun resolve(ctx: Context, sys: GameSystem, choice: String?): String? = when {
+        choice != null && choice != "auto" -> choice
+        else -> standalone(ctx, sys).firstOrNull()?.let { "pkg:$it" }
+            ?: sys.cores.firstOrNull()?.takeIf { retroArch(ctx) != null }?.let { "ra:${it.first}" }
+    }
+
+    fun emulatorLabel(ctx: Context, sys: GameSystem, choice: String?): String? {
+        val r = resolve(ctx, sys, choice) ?: return null
+        return when {
+            r == "ask" -> "Choix à chaque lancement"
+            r.startsWith("ra:") -> {
+                val core = r.removePrefix("ra:")
+                "RetroArch · " + (sys.cores.firstOrNull { it.first == core }?.second ?: core)
+            }
+            else -> appLabel(ctx, r.removePrefix("pkg:"))
         }
-        val coreName = sys.cores.firstOrNull { it.first == core }?.second
-        return if (pkg in RETROARCH && coreName != null) "$name · $coreName" else name
     }
 
     sealed interface Launch {
@@ -121,19 +143,21 @@ object Repo {
         }
     }
 
-    /** Ouvre la ROM avec le premier émulateur installé, sinon laisse Android proposer les applis capables de l'ouvrir. */
-    fun launchRom(ctx: Context, sys: GameSystem, rom: Rom, core: String?): Launch {
-        if (core != null) {
-            RETROARCH.firstOrNull { installed(ctx, it) }?.let { return launchRetroArch(ctx, it, core, rom) }
+    /** Ouvre la ROM avec l'émulateur choisi pour la plateforme ; à défaut, Android propose les applis capables de l'ouvrir. */
+    fun launchRom(ctx: Context, sys: GameSystem, rom: Rom, choice: String?): Launch {
+        val r = resolve(ctx, sys, choice)
+        if (r != null && r.startsWith("ra:")) {
+            val ra = retroArch(ctx) ?: return Launch.Failed("RetroArch n'est pas installé")
+            return launchRetroArch(ctx, ra, r.removePrefix("ra:"), rom)
         }
         val base = Intent(Intent.ACTION_VIEW)
             .setDataAndType(rom.uri, "application/octet-stream")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        for (pkg in sys.emulators) {
-            if (pkg in RETROARCH || !installed(ctx, pkg)) continue
+        if (r != null && r.startsWith("pkg:")) {
             try {
-                ctx.startActivity(Intent(base).setPackage(pkg)); return Launch.Ok
+                ctx.startActivity(Intent(base).setPackage(r.removePrefix("pkg:"))); return Launch.Ok
             } catch (_: ActivityNotFoundException) {
+            } catch (_: SecurityException) {
             }
         }
         return try {

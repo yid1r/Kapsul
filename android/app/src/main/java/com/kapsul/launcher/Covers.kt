@@ -52,6 +52,15 @@ class Covers(private val ctx: Context, private val scope: CoroutineScope) {
         }
     }
 
+    /** Image personnelle seule (image d'une console, par exemple), sans recherche en ligne. */
+    fun requestCustom(key: String) {
+        if (key in images || !pending.add(key)) return
+        scope.launch(Dispatchers.IO) {
+            val bmp = try { custom(key).takeIf { it.exists() }?.let { f -> decode { f.inputStream() } } } catch (_: Exception) { null }
+            withContext(Dispatchers.Main) { if (bmp != null) images[key] = bmp.asImageBitmap() else failed.add(key) }
+        }
+    }
+
     /** Jeux sans jaquette : on ne réessaie pas à chaque affichage. */
     private val failed = HashSet<String>()
 

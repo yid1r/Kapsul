@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
         if (uri == null) return@registerForActivityResult
         when {
             target == "background" -> state.setBackground(uri)
-            target.startsWith("cover:") -> { state.covers.setCustom(target.removePrefix("cover:"), uri); state.toast = "Jaquette changée" }
+            target.startsWith("cover:") -> { state.covers.setCustom(target.removePrefix("cover:"), uri); state.toast = "Image changée" }
         }
     }
 
@@ -101,8 +101,10 @@ class MainActivity : ComponentActivity() {
     private fun handleKey(event: KeyEvent): Boolean {
         val code = event.keyCode
         if (state.searchFocused || state.textFocused) {
-            val enter = code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER || code == KeyEvent.KEYCODE_BUTTON_A
-            val back = code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_ESCAPE
+            val ok = if (state.nintendoLayout) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
+            val ko = if (state.nintendoLayout) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
+            val enter = code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER || code == ok
+            val back = code == KeyEvent.KEYCODE_BACK || code == ko || code == KeyEvent.KEYCODE_ESCAPE
             val down = code == KeyEvent.KEYCODE_DPAD_DOWN && state.searchFocused
             if (!enter && !back && !down) return super.dispatchKeyEvent(event)
             if (event.action == KeyEvent.ACTION_UP) {
@@ -111,8 +113,12 @@ class MainActivity : ComponentActivity() {
             }
             return true
         }
-        val confirm = if (state.confirmRight) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
-        val cancel = if (state.confirmRight) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
+        // Disposition Nintendo : A à droite, B en bas, X en haut, Y à gauche (Android nomme les touches par position Xbox).
+        val n = state.nintendoLayout
+        val confirm = if (n) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
+        val cancel = if (n) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
+        val xKey = if (n) KeyEvent.KEYCODE_BUTTON_Y else KeyEvent.KEYCODE_BUTTON_X
+        val yKey = if (n) KeyEvent.KEYCODE_BUTTON_X else KeyEvent.KEYCODE_BUTTON_Y
         val act = when (code) {
             KeyEvent.KEYCODE_DPAD_UP -> Act.UP
             KeyEvent.KEYCODE_DPAD_DOWN -> Act.DOWN
@@ -120,8 +126,8 @@ class MainActivity : ComponentActivity() {
             KeyEvent.KEYCODE_DPAD_RIGHT -> Act.RIGHT
             confirm, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> Act.A
             cancel, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> Act.B
-            KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_X -> Act.X
-            KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_Y -> Act.Y
+            xKey, KeyEvent.KEYCODE_X -> Act.X
+            yKey, KeyEvent.KEYCODE_Y -> Act.Y
             KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_Q -> Act.L
             KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_E -> Act.R
             KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_O -> Act.START
