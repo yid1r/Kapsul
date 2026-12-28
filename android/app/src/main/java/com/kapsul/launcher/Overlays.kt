@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -108,20 +109,21 @@ internal fun SettingsScreen(st: LauncherState) {
         Box(Modifier.fillMaxSize().clickable { st.previewBg = false }, contentAlignment = Alignment.BottomCenter) {
             Text(
                 "Aperçu du fond · toucher ou appuyer sur un bouton pour revenir", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 28.dp).inked(CircleShape).background(if (Theme.ink) Color.White else Color(0xCC0D1117), CircleShape).padding(horizontal = 18.dp, vertical = 10.dp),
+                modifier = Modifier.padding(bottom = 28.dp).inked(pill(1)).background(if (Theme.ink) Color.White else Color(0xCC0D1117), pill(1)).padding(horizontal = 18.dp, vertical = 10.dp),
             )
         }
         return
     }
     // Le fond reste celui de l'écran principal (dessiné dessous) : une animation continue, sans redémarrer.
-    Box(Modifier.fillMaxSize().background(if (Theme.ink) Color(0x66FFFFFF) else Color(0xC70B0E12)).clickable(enabled = false) {}) {
+    Box(Modifier.fillMaxSize().background(if (Theme.ink) Color(0x33FFFFFF) else Color(0xC70B0E12)).clickable(enabled = false) {}) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             // Même hauteur et mêmes marges que la barre du haut : le bouton ← est exactement à la place de l'engrenage.
             Row(TopBarModifier(st), verticalAlignment = Alignment.CenterVertically) {
                 val cat = st.settingsCats[st.setCat]
                 KIcon(if (st.setInRows) cat.icon else "gear", Fg, 26.dp)
                 Spacer(Modifier.width(12.dp))
-                Text(
+                if (Theme.ink) Box(Modifier.weight(1f)) { CutTitle(if (st.setInRows) cat.name else "Paramètres", 22, LocalLook.current.accent) }
+                else Text(
                     if (st.setInRows) cat.name else "Paramètres", color = Fg, fontWeight = FontWeight.Bold, fontSize = 22.sp,
                     modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
@@ -140,7 +142,7 @@ internal fun SettingsScreen(st: LauncherState) {
 
 @Composable
 private fun RoundButton(icon: String, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp).inked(CircleShape, 2.dp, 3.dp).clip(CircleShape).background(paper(0x22)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(44.dp).padding(if (Theme.ink) 3.dp else 0.dp).inked(pill(5), 2.5.dp, 2.dp).clip(pill(5)).background(paper(0x22)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         KIcon(icon, Fg, 24.dp)
     }
 }
@@ -150,7 +152,7 @@ private fun SettingsCategories(st: LauncherState) {
     val lk = LocalLook.current
     val grid = rememberLazyGridState()
     LaunchedEffect(st.setCat) { grid.ensureVisible(st.setCat) }
-    val shape = RoundedCornerShape(20.dp)
+    val shape = soft(20.dp)
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             GridCells.Fixed(st.catCols()), state = grid, modifier = Modifier.fillMaxSize(),
@@ -178,8 +180,8 @@ private fun SettingsRows(st: LauncherState) {
     val rows = st.settingsRows
     LaunchedEffect(st.setSel, st.setCat) { list.ensureVisible(st.setSel) }
     Box(Modifier.fillMaxSize()) {
-        ListFrame(list, st.setSel, RoundedCornerShape(14.dp), lk.accent, lk.row(0x1A))
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        ListFrame(list, st.setSel, soft(14.dp), lk.accent, lk.row(0x1A))
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (Theme.ink) 9.dp else 2.dp), contentPadding = PaddingValues(if (Theme.ink) 6.dp else 0.dp)) {
             itemsIndexed(rows, key = { i, r -> "${st.setCat}/$i/${r.label}" }) { i, row -> SettingRow(st, row, i) }
         }
     }
@@ -205,9 +207,9 @@ private fun SettingRow(st: LauncherState, row: SRow, i: Int) {
         )
         return
     }
-    val tap = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { st.touch(i) }.padding(horizontal = 18.dp, vertical = 12.dp)
+    val tap = Modifier.fillMaxWidth().slab(on, i, Color.White).clip(soft(14.dp)).clickable { st.touch(i) }.padding(horizontal = 18.dp, vertical = 12.dp)
     if (row is SRow.Colors) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { st.touch(i) }.padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Column(Modifier.fillMaxWidth().slab(on, i, Color.White).clip(soft(14.dp)).clickable { st.touch(i) }.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Text(row.label, color = labelColor, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(10.dp))
             Swatches(st, row, i)
@@ -332,7 +334,7 @@ internal fun ColorPicker(st: LauncherState, p: ColorPick) {
     val lk = LocalLook.current
     val picked = Color(st.pickedColor())
     Box(Modifier.fillMaxSize().background(Scrim).clickable { st.colorPick = null }, contentAlignment = Alignment.Center) {
-        BoxWithConstraints(Modifier.padding(12.dp).inked(RoundedCornerShape(22.dp), 3.dp, 7.dp).background(Sheet, RoundedCornerShape(22.dp)).clickable(enabled = false) {}.padding(20.dp)) {
+        BoxWithConstraints(Modifier.padding(12.dp).inked(soft(22.dp), 3.dp, 7.dp).background(Sheet, soft(22.dp)).clickable(enabled = false) {}.padding(20.dp)) {
             val wheel = min(240f, (if (st.portrait) maxWidth.value else maxHeight.value * .75f)).dp
             val body: @Composable () -> Unit = {
                 Canvas(
@@ -359,7 +361,7 @@ internal fun ColorPicker(st: LauncherState, p: ColorPick) {
             }
             val side: @Composable () -> Unit = {
                 Column(Modifier.width(220.dp)) {
-                    Box(Modifier.fillMaxWidth().height(60.dp).background(picked, RoundedCornerShape(14.dp)))
+                    Box(Modifier.fillMaxWidth().height(60.dp).background(picked, soft(14.dp)))
                     Text(hexColor(st.pickedColor()), color = Mute, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
                     Spacer(Modifier.height(14.dp))
                     Text("Luminosité", color = Fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -404,20 +406,20 @@ internal fun MenuOverlay(st: LauncherState, m: Menu) {
     val lk = LocalLook.current
     val list = rememberLazyListState()
     LaunchedEffect(m, st.menuSel) { list.ensureVisible(st.menuSel) }
-    Box(Modifier.fillMaxSize().background(Scrim).clickable { st.menu = null }, contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(if (Theme.ink) mix(Color(st.tint()), Ink, .45f).copy(alpha = .86f) else Scrim).clickable { st.menu = null }, contentAlignment = Alignment.Center) {
         Column(
-            Modifier.padding(14.dp).widthIn(max = 480.dp).fillMaxWidth().inked(RoundedCornerShape(20.dp), 3.dp, 7.dp).background(Sheet, RoundedCornerShape(20.dp)).border(1.dp, if (Theme.ink) Color.Transparent else Color(0xFF233041), RoundedCornerShape(20.dp))
+            Modifier.padding(14.dp).widthIn(max = 480.dp).fillMaxWidth().then(if (Theme.ink) Modifier.graphicsLayer { rotationZ = -2.2f } else Modifier.background(Sheet, soft(20.dp))).border(1.dp, if (Theme.ink) Color.Transparent else Color(0xFF233041), soft(20.dp))
                 .clickable(enabled = false) {}.padding(18.dp),
         ) {
-            Text(m.title, color = Fg, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (Theme.ink && m.title.length <= 30) CutTitle(m.title, 25, lk.accent) else Text(m.title, color = if (Theme.ink) Color.White else Fg, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(10.dp))
             Box(Modifier.heightIn(max = 440.dp)) {
-                ListFrame(list, st.menuSel, RoundedCornerShape(12.dp), lk.accent, lk.row(0x22))
-                LazyColumn(state = list) {
+                ListFrame(list, st.menuSel, soft(12.dp), lk.accent, lk.row(0x22))
+                LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(if (Theme.ink) 8.dp else 0.dp), contentPadding = PaddingValues(if (Theme.ink) 7.dp else 0.dp)) {
                     itemsIndexed(m.items) { i, it ->
                         Text(
-                            it.label, color = if (i == st.menuSel) lk.onRow else Fg.copy(alpha = .88f), fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { st.touch(i) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                            it.label, color = if (i == st.menuSel) lk.onRow else if (Theme.ink) Color.White else Fg.copy(alpha = .88f), fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.fillMaxWidth().padding(start = if (Theme.ink && i != st.menuSel) (10 + i % 3 * 7).dp else 0.dp).slab(i == st.menuSel, i).clip(soft(12.dp)).clickable { st.touch(i) }.padding(horizontal = if (Theme.ink) 22.dp else 14.dp, vertical = 12.dp),
                         )
                     }
                 }
@@ -436,14 +438,14 @@ internal fun TextOverlay(st: LauncherState, t: TextDialog) {
     LaunchedEffect(st.textSubmit) { if (st.textSubmit != start) st.submitText(value) }
     DisposableEffect(t) { onDispose { st.textFocused = false } }
     Box(Modifier.fillMaxSize().background(Scrim), contentAlignment = Alignment.Center) {
-        Column(Modifier.padding(14.dp).widthIn(max = 500.dp).fillMaxWidth().inked(RoundedCornerShape(20.dp), 3.dp, 7.dp).background(Sheet, RoundedCornerShape(20.dp)).padding(22.dp)) {
+        Column(Modifier.padding(14.dp).widthIn(max = 500.dp).fillMaxWidth().inked(soft(20.dp), 3.dp, 7.dp).background(Sheet, soft(20.dp)).padding(22.dp)) {
             Text(t.title, color = Fg, fontWeight = FontWeight.Bold, fontSize = 19.sp)
             Spacer(Modifier.height(14.dp))
             BasicTextField(
                 value = value, onValueChange = { value = it.take(60) }, singleLine = true,
                 textStyle = LocalTextStyle.current.copy(color = Fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold), cursorBrush = SolidColor(lk.accent),
                 modifier = Modifier.fillMaxWidth().focusRequester(fr).onFocusChanged { st.textFocused = it.isFocused }
-                    .background(if (Theme.ink) Color(0xFFF1F2F7) else Color(0xFF0B0F14), RoundedCornerShape(12.dp)).border(2.dp, if (Theme.ink) Ink else lk.accent, RoundedCornerShape(12.dp)).padding(14.dp),
+                    .background(if (Theme.ink) Color(0xFFF1F2F7) else Color(0xFF0B0F14), soft(12.dp)).border(2.dp, if (Theme.ink) Ink else lk.accent, soft(12.dp)).padding(14.dp),
             )
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
                 SmallButton("Annuler", paper(0x22), Fg) { st.text = null }
@@ -618,7 +620,7 @@ internal fun CropOverlay(st: LauncherState, job: CropJob) {
             )
             Spacer(Modifier.height(10.dp))
             Box(
-                Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp)).onSizeChanged { area = it }
+                Modifier.weight(1f).fillMaxWidth().clip(soft(12.dp)).onSizeChanged { area = it }
                     .pointerInput(job, b) {
                         detectTransformGestures { _, pan, z, _ ->
                             zoom = (zoom * z).coerceIn(1f, 6f); ox += pan.x; oy += pan.y; clamp()
@@ -663,7 +665,7 @@ internal fun RemapOverlay(st: LauncherState, step: Int) {
     val (role, label) = REMAP_ROLES[step]
     Box(Modifier.fillMaxSize().background(Scrim).clickable(enabled = false) {}, contentAlignment = Alignment.Center) {
         Column(
-            Modifier.padding(14.dp).widthIn(max = 520.dp).fillMaxWidth().inked(RoundedCornerShape(20.dp), 3.dp, 7.dp).background(Sheet, RoundedCornerShape(20.dp)).padding(22.dp),
+            Modifier.padding(14.dp).widthIn(max = 520.dp).fillMaxWidth().inked(soft(20.dp), 3.dp, 7.dp).background(Sheet, soft(20.dp)).padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text("Reconfigurer les touches · ${step + 1} / ${REMAP_ROLES.size}", color = Mute, fontSize = 13.sp, fontWeight = FontWeight.Bold)

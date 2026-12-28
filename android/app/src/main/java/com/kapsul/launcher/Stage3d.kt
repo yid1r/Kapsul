@@ -66,7 +66,7 @@ object Stage3d {
         val mvp = GLES20.glGetUniformLocation(id, "uMvp"); val rot = GLES20.glGetUniformLocation(id, "uRot"); val distance = GLES20.glGetUniformLocation(id, "uDistance")
         val color = GLES20.glGetUniformLocation(id, "uColor"); val metal = GLES20.glGetUniformLocation(id, "uMetal"); val rough = GLES20.glGetUniformLocation(id, "uRough")
         val textured = GLES20.glGetUniformLocation(id, "uTextured")
-        val shift = GLES20.glGetUniformLocation(id, "uShift"); val toon = GLES20.glGetUniformLocation(id, "uToon"); val flat = GLES20.glGetUniformLocation(id, "uFlat")
+        val shift = GLES20.glGetUniformLocation(id, "uShift"); val toon = GLES20.glGetUniformLocation(id, "uToon"); val flat = GLES20.glGetUniformLocation(id, "uFlat"); val dot = GLES20.glGetUniformLocation(id, "uDot")
     }
 
     private var display: EGLDisplay? = EGL14.EGL_NO_DISPLAY
@@ -196,11 +196,13 @@ object Stage3d {
         val (glass, solid) = m.parts.indices.partition { m.parts[it].blend }
         val ink = Theme.ink
         GLES20.glUniform1f(p.toon, if (ink) 1f else 0f)
+        GLES20.glUniform1f(p.dot, (minOf(w, h) * .022f).coerceAtLeast(3f))
         GLES20.glUniform2f(p.shift, 0f, 0f)
         if (ink) {
-            // Silhouette à l'encre : l'objet entier, décalé tout autour, puis l'intérieur effacé (coques translucides).
+            // Découpe d'autocollant : liseré blanc, trait noir, puis l'intérieur effacé (coques translucides).
             GLES20.glDisable(GLES20.GL_BLEND); GLES20.glDepthMask(false); GLES20.glDisable(GLES20.GL_DEPTH_TEST)
             val px = (minOf(w, h) * .013f).coerceIn(1.5f, 7f)
+            m.parts.indices.forEach { outline(m, g, it, px * 2.3f, w, h, white = true) }
             m.parts.indices.forEach { outline(m, g, it, px, w, h) }
             GLES20.glUniform1f(p.toon, 2f); GLES20.glUniform4f(p.flat, 0f, 0f, 0f, 0f)
             m.parts.indices.forEach { mesh(m, g, it) }
@@ -242,10 +244,10 @@ object Stage3d {
     }
 
     /** Le morceau [i] en encre, décalé de [px] pixels dans huit directions. */
-    private fun outline(m: Model3d, g: Gpu, i: Int, px: Float, w: Int, h: Int) {
+    private fun outline(m: Model3d, g: Gpu, i: Int, px: Float, w: Int, h: Int, white: Boolean = false) {
         val p = program!!
         GLES20.glUniform1f(p.toon, 2f)
-        GLES20.glUniform4f(p.flat, .114f, .106f, .18f, 1f)
+        if (white) GLES20.glUniform4f(p.flat, 1f, 1f, 1f, 1f) else GLES20.glUniform4f(p.flat, .051f, .043f, .078f, 1f)
         for (k in 0 until 8) {
             val a = k * Math.PI / 4
             GLES20.glUniform2f(p.shift, (Math.cos(a) * px * 2 / w).toFloat(), (Math.sin(a) * px * 2 / h).toFloat())

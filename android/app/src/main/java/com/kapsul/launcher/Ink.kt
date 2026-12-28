@@ -1,9 +1,17 @@
 package com.kapsul.launcher
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -11,40 +19,52 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.roundToInt
+import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Style de l'interface. « Dessiné » : clair, aplats de couleur, ombres nettes et trait à l'encre irrégulier.
+ * Style de l'interface. « Dessiné » : couleurs vives, bandeaux taillés de travers, liserés blancs, titres en lettres
+ * découpées, éclats et trame de BD.
  * « Sombre » : l'apparence d'origine.
  */
 object Theme { var ink by mutableStateOf(true) }
 
 /** Encre du trait. */
-internal val Ink = Color(0xFF1D1B2E)
+internal val Ink = Color(0xFF0D0B14)
 /** Texte posé sur une couleur vive (boutons). */
 internal val OnAccent = Color(0xFF0B0E12)
 
 internal val Bg get() = if (Theme.ink) Color(0xFFF6F7FA) else Color(0xFF0B0E12)
 internal val Panel get() = if (Theme.ink) Color.White else Color(0xFF131922)
-internal val Mute get() = if (Theme.ink) Color(0xFF5A5C74) else Color(0xFF8A97A8)
+internal val Mute get() = if (Theme.ink) Color(0xFF34323F) else Color(0xFF8A97A8)
 /** Fond des fenêtres par-dessus l'écran, et voile derrière elles. */
 internal val Sheet get() = if (Theme.ink) Color.White else Color(0xFF121821)
-internal val Scrim get() = if (Theme.ink) Color(0x991D1B2E) else Color(0xCC05070A)
+internal val Scrim get() = if (Theme.ink) Color(0xB30D0B14) else Color(0xCC05070A)
 /** Contour ou case à fort contraste avec le fond. */
 internal val Strong get() = if (Theme.ink) Ink else Color.White
 
@@ -57,74 +77,174 @@ internal fun tone(a: Int) = if (Theme.ink) Ink.copy(alpha = a / 255f * .8f) else
 /** Texte lisible sur la couleur [c]. */
 internal fun textOn(c: Color) = if (c.luminance() > .28f) Ink else Color.White
 
-internal val HandFont = FontFamily(Font(R.font.balsamiq_regular, FontWeight.Normal), Font(R.font.balsamiq_bold, FontWeight.Bold))
+internal val HandFont = FontFamily(Font(R.font.barlow_semibold, FontWeight.Normal), Font(R.font.barlow_heavy, FontWeight.Bold))
+private val CUT_FONTS = listOf(FontFamily(Font(R.font.anton)), FontFamily(Font(R.font.alfa_slab)), FontFamily(Font(R.font.bungee)))
 
 /** Fond d'une carte : dégradé en sombre, deux aplats séparés par une limite nette en dessiné. */
 internal fun cardFill(c: Color, dark: Float = .6f): Brush =
-    if (Theme.ink) Brush.linearGradient(0f to mix(c, Color.White, .12f), .62f to mix(c, Color.White, .12f), .621f to mix(c, Ink, .16f), 1f to mix(c, Ink, .16f))
+    if (Theme.ink) Brush.linearGradient(0f to mix(c, Color.White, .12f), .62f to mix(c, Color.White, .12f), .621f to mix(c, Ink, .22f), 1f to mix(c, Ink, .22f))
     else Brush.linearGradient(listOf(c, mix(c, Color(0xFF0B0E12), dark)))
 
-private fun Shape.path(size: Size, scope: androidx.compose.ui.unit.Density, dir: androidx.compose.ui.unit.LayoutDirection) =
-    Path().apply { addOutline(createOutline(size, dir, scope)) }
+/** Nombre stable entre 0 et 1, pour que chaque forme soit irrégulière mais toujours la même. */
+private fun rnd(seed: Int, k: Int): Float { val x = sin(seed * 12.9898f + k * 78.233f) * 43758.547f; return x - kotlin.math.floor(x) }
 
-/** Contour redessiné à main levée : le tracé s'écarte doucement de la forme exacte, toujours de la même façon. */
-private fun wobble(src: Path, amp: Float, step: Float, wave: Float, seed: Float): Path {
-    val m = PathMeasure().apply { setPath(src, true) }
-    val len = m.length
-    if (len <= 0f) return src
-    val n = (len / step).roundToInt().coerceIn(12, 900)
-    // Un nombre entier d'ondulations, pour que le trait se referme sans cassure.
-    val k = max(2, (len / wave).roundToInt())
-    val out = Path()
-    for (i in 0 until n) {
-        val u = i / n.toFloat()
-        val p = m.getPosition(u * len); val t = m.getTangent(u * len)
-        val a = (2 * PI * u).toFloat()
-        val d = amp * (.6f * sin(k * a + seed) + .4f * sin((2 * k + 1) * a + seed * 2.3f))
-        val x = p.x - t.y * d; val y = p.y + t.x * d
-        if (i == 0) out.moveTo(x, y) else out.lineTo(x, y)
+/** Quadrilatère taillé au cutter : un bandeau penché s'il est long, un carton irrégulier s'il est carré. */
+internal class CutShape(private val seed: Int = 0) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val w = size.width; val h = size.height
+        val lean = if (w > h * 2.2f) min(h * .32f, 16 * density.density) else min(w, h) * .06f
+        val dy = min(h * .09f, 7 * density.density)
+        fun r(k: Int) = .35f + .65f * rnd(seed, k)
+        return Outline.Generic(Path().apply {
+            moveTo(lean * r(1), dy * r(2)); lineTo(w - lean * .15f * r(3), 0f)
+            lineTo(w - lean * r(4), h - dy * .5f * r(5)); lineTo(0f, h); close()
+        })
     }
-    out.close()
-    return out
+    override fun equals(other: Any?) = other is CutShape && other.seed == seed
+    override fun hashCode() = seed
+}
+
+/** Coins arrondis en sombre, forme taillée en dessiné. */
+internal fun soft(r: Dp, seed: Int = 0): Shape = if (Theme.ink) CutShape(seed) else RoundedCornerShape(r)
+internal fun pill(seed: Int = 0): Shape = if (Theme.ink) CutShape(seed) else CircleShape
+
+/**
+ * Découpe façon autocollant : liseré blanc, trait noir anguleux et ombre pleine décalée. Ne fait rien dans le style
+ * sombre. À placer avant `clip`, pour que le contour puisse dépasser.
+ */
+internal fun Modifier.inked(shape: Shape, w: Dp = 2.5.dp, shadow: Dp = 4.dp, band: Dp = if (w > 2.dp) 2.5.dp else 0.dp): Modifier = if (!Theme.ink) this else drawWithCache {
+    val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+    val b = band.toPx(); val line = w.toPx(); val sh = shadow.toPx()
+    onDrawBehind {
+        val edge = Stroke(2 * (b + line))
+        if (sh > 0) translate(sh, sh) { drawPath(path, Ink); drawPath(path, Ink, style = edge) }
+        drawPath(path, Ink, style = edge)
+        if (b > 0) drawPath(path, Color.White, style = Stroke(2 * b))
+    }
+}
+
+/** Bandeau d'une ligne non sélectionnée (la ligne sélectionnée est dessinée par le cadre qui glisse). */
+internal fun Modifier.slab(on: Boolean, i: Int, fill: Color = Ink): Modifier = if (!Theme.ink || on) this else drawBehind {
+    val p = Path().apply { addOutline(CutShape(i).createOutline(size, layoutDirection, this@drawBehind)) }
+    if (fill != Ink) translate(3.dp.toPx(), 3.dp.toPx()) { drawPath(p, Ink) }
+    drawPath(p, fill)
+    drawPath(p, if (fill == Ink) Color.White else Ink, style = Stroke(1.5.dp.toPx()))
+}
+
+/** Étoile à pointes inégales qui suit le contour d'un rectangle, dessinée derrière l'élément choisi. */
+internal fun Modifier.burst(on: Boolean, color: Color, reach: Dp = 24.dp): Modifier = if (!on || !Theme.ink) this else drawBehind {
+    val cx = size.width / 2; val cy = size.height / 2; val n = 22
+    val p = Path()
+    for (i in 0 until n * 2) {
+        val a = (PI * i / n + .07 * rnd(i, 3)).toFloat()
+        val c = cos(a); val s = sin(a)
+        val edge = min(cx / max(abs(c), .001f), cy / max(abs(s), .001f))
+        val r = edge + if (i % 2 == 0) reach.toPx() * (.55f + .45f * rnd(i, 7)) else 1.dp.toPx()
+        if (i == 0) p.moveTo(cx + c * r, cy + s * r) else p.lineTo(cx + c * r, cy + s * r)
+    }
+    p.close()
+    translate(3.dp.toPx(), 4.dp.toPx()) { drawPath(p, Ink) }
+    drawPath(p, Ink, style = Stroke(5.dp.toPx())); drawPath(p, color)
+}
+
+/** Couleur vive et assez claire pour porter du texte noir. */
+internal fun vivid(c: Color): Color { var t = .18f; var r = mix(c, Color.White, t); while (r.luminance() < .34f && t < .8f) { t += .06f; r = mix(c, Color.White, t) }; return r }
+
+private fun DrawScope.star(c: Offset, r: Float, points: Int, inner: Float, turn: Float, color: Color, line: Float = 0f) {
+    val p = Path()
+    for (i in 0 until points * 2) {
+        val a = (PI * i / points + turn).toFloat(); val k = r * if (i % 2 == 0) .82f + .18f * rnd(points, i) else inner
+        if (i == 0) p.moveTo(c.x + cos(a) * k, c.y + sin(a) * k) else p.lineTo(c.x + cos(a) * k, c.y + sin(a) * k)
+    }
+    p.close()
+    if (line > 0) drawPath(p, Ink, style = Stroke(line * 2))
+    drawPath(p, color)
+}
+
+/** Fond du style dessiné : rayons, éclat dans un coin, trame de points et éclair, tout en aplats. */
+internal fun DrawScope.comic(tint: Color, accent: Color, rays: Boolean = true) {
+    val base = vivid(tint)
+    drawRect(base)
+    val f = Offset(size.width * .86f, size.height * .16f); val far = size.width + size.height
+    if (rays) for (i in 0 until 16) {
+        val a = i * PI.toFloat() / 8 + .1f
+        drawPath(Path().apply {
+            moveTo(f.x, f.y); lineTo(f.x + cos(a) * far, f.y + sin(a) * far); lineTo(f.x + cos(a + .17f) * far, f.y + sin(a + .17f) * far); close()
+        }, mix(base, Color.White, .16f))
+    }
+    val u = min(size.width, size.height)
+    star(f, u * .62f, 13, .66f, .2f, mix(base, Ink, .14f))
+    star(f, u * .46f, 13, .66f, .32f, mix(base, Color.White, .42f))
+    star(f, u * .31f, 13, .66f, .1f, mix(base, Ink, .14f))
+    // Trame : points de plus en plus gros vers le bas à gauche.
+    val step = 14.dp.toPx(); val reach = size.width * .6f
+    var row = 0; var y = size.height
+    while (y > size.height * .25f) {
+        var x = if (row % 2 == 0) 0f else step / 2
+        while (x < reach) {
+            val dy = (size.height - y) * 1.5f
+            val d = kotlin.math.sqrt(x * x + dy * dy) / reach
+            if (d >= 1f) break
+            drawCircle(mix(base, Ink, .13f), step * .52f * (1 - d), Offset(x, y)); x += step
+        }
+        y -= step * .87f; row++
+    }
+    // Éclair en travers du bas.
+    val h = size.height; val w = size.width
+    val bolt = Path().apply {
+        moveTo(-9f, h * .90f); lineTo(w * .30f, h * .80f); lineTo(w * .28f, h * .855f); lineTo(w * .62f, h * .79f); lineTo(w * .595f, h * .85f); lineTo(w + 9f, h * .74f)
+        lineTo(w + 9f, h * .80f); lineTo(w * .56f, h * .925f); lineTo(w * .585f, h * .865f); lineTo(w * .235f, h * .935f); lineTo(w * .26f, h * .875f); lineTo(-9f, h * .97f); close()
+    }
+    drawPath(bolt, Ink, style = Stroke(7.dp.toPx())); drawPath(bolt, accent)
+    star(Offset(w * .06f, h * .73f), u * .035f, 5, .42f, -.3f, Ink)
+    star(Offset(w * .72f, h * .70f), u * .028f, 5, .42f, .5f, Ink)
 }
 
 /**
- * Trait à l'encre, plus épais en bas à droite, avec une ombre pleine décalée. Ne fait rien dans le style sombre.
- * À placer avant `clip`, pour que l'ombre et le trait puissent dépasser.
+ * Titre en lettres découpées : polices, tailles et inclinaisons mélangées, certaines lettres en négatif, sur un
+ * bandeau noir. Rétrécit si la place manque.
  */
-internal fun Modifier.inked(shape: Shape, w: Dp = 2.5.dp, shadow: Dp = 4.dp): Modifier = if (!Theme.ink) this else drawWithCache {
-    val s = w.toPx(); val sh = shadow.toPx()
-    val seed = size.width * .013f + size.height * .029f
-    val step = 3.dp.toPx(); val wave = 90.dp.toPx(); val amp = .55.dp.toPx()
-    val base = shape.path(Size(size.width + s * .9f, size.height + s * .9f), this, layoutDirection)
-    val outer = wobble(base, amp, step, wave, seed).apply { translate(Offset(-s * .45f, -s * .45f)) }
-    val iw = size.width - s * 1.15f; val ih = size.height - s * 1.15f
-    val line = Path().apply {
-        fillType = PathFillType.EvenOdd
-        addPath(outer)
-        if (iw > 0 && ih > 0) addPath(wobble(shape.path(Size(iw, ih), this@drawWithCache, layoutDirection), amp * .8f, step, wave * .7f, seed + 2f), Offset(s * .4f, s * .4f))
-    }
-    onDrawWithContent {
-        if (sh > 0) translate(sh * .7f, sh) { drawPath(outer, Ink) }
-        drawContent()
-        drawPath(line, Ink)
-    }
-}
-
-/** Trame de points de BD, dense dans le coin en haut à droite et qui s'efface vers le centre. */
-internal fun DrawScope.halftone(color: Color) {
-    val step = 13.dp.toPx(); val reach = size.width * .62f
-    var row = 0
-    var y = 0f
-    while (y < size.height) {
-        var x = size.width - if (row % 2 == 0) 0f else step / 2
-        while (x > 0) {
-            val dx = size.width - x
-            val d = kotlin.math.sqrt(dx * dx + y * y * 1.9f) / reach
-            if (d >= 1f) break
-            drawCircle(color, step * .5f * (1 - d), Offset(x, y))
-            x -= step
+@Composable
+internal fun CutTitle(text: String, size: Int, accent: Color, modifier: Modifier = Modifier) {
+    val tm = rememberTextMeasurer(64)
+    val density = LocalDensity.current
+    val t = text.uppercase()
+    BoxWithConstraints(modifier) {
+        val limit = with(density) { maxWidth.toPx() }
+        val (letters, k) = remember(t, size, limit, density) {
+            fun build(k: Float) = t.mapIndexed { i, c ->
+                val seed = c.code + i * 7
+                tm.measure(c.toString(), TextStyle(fontFamily = CUT_FONTS[seed % 3], fontSize = (size * k * (.92f + .2f * rnd(seed, 1))).sp))
+            }
+            fun width(l: List<androidx.compose.ui.text.TextLayoutResult>, k: Float) = l.sumOf { it.size.width }.toFloat() + with(density) { (28 * k).dp.toPx() }
+            var k = 1f
+            var l = build(k)
+            val w = width(l, k)
+            if (w > limit && limit > 0) { k = limit / w * .98f; l = build(k) }
+            l to k
         }
-        y += step * .87f; row++
+        val padX = 14.dp * k
+        val high = with(density) { (size * 1.55f * k).sp.toDp() }
+        val wide = with(density) { letters.sumOf { it.size.width }.toDp() } + padX * 2
+        Canvas(Modifier.size(wide, high).semantics { contentDescription = text }) {
+            val w = this.size.width; val h = this.size.height
+            val strip = Path().apply { moveTo(w * .015f, h * .20f); lineTo(w, h * .06f); lineTo(w * .985f, h * .86f); lineTo(0f, h * .97f); close() }
+            translate(3.dp.toPx(), 4.dp.toPx()) { drawPath(strip, accent) }
+            drawPath(strip, Color.White, style = Stroke(4.dp.toPx() * k)); drawPath(strip, Ink)
+            var x = padX.toPx()
+            letters.forEachIndexed { i, l ->
+                val seed = t[i].code + i * 7
+                val lw = l.size.width.toFloat(); val lh = l.size.height.toFloat()
+                val cy = h * (.545f - .07f * (x / w)) + (rnd(seed, 2) - .5f) * h * .07f
+                val kind = if (t[i] == ' ' || t.length < 3) 0f else rnd(seed, 4)
+                rotate((rnd(seed, 3) - .5f) * 11f, Offset(x + lw / 2, cy)) {
+                    val boxed = kind > .70f
+                    val fill = if (kind > .88f) accent else Color.White
+                    if (boxed) drawRect(fill, Offset(x - 1.dp.toPx(), cy - h * .36f), Size(lw + 2.dp.toPx(), h * .72f))
+                    drawText(l, if (boxed) textOn(fill) else Color.White, Offset(x, cy - lh / 2))
+                }
+                x += lw
+            }
+        }
     }
 }

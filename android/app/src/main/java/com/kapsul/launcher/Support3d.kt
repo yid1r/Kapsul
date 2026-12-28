@@ -16,6 +16,7 @@ import android.view.TextureView
 import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -33,6 +34,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
@@ -210,20 +212,28 @@ internal fun InsertOverlay(st: LauncherState, g: Game) {
         st.finishInsert(g)
     }
     val tint = Color(g.sys.color)
+    val accent = LocalLook.current.accent
     val light by animateFloatAsState(if (landed) 1f else 0f, tween(180), label = "voyant")
     BoxWithConstraints(
         Modifier.fillMaxSize().alpha(veil.value).background(if (Theme.ink) mix(Color(g.sys.color), Color.White, .80f) else Color(0xF20A0C11)).pointerInput(g.key) { detectTapGestures { st.finishInsert(g) } },
         contentAlignment = Alignment.Center,
     ) {
         val side = minOf(maxWidth, maxHeight)
-        if (Theme.ink) Canvas(Modifier.fillMaxSize()) { halftone(mix(tint, Color.White, .56f)) }
+        if (Theme.ink) Canvas(Modifier.fillMaxSize()) { comic(tint, accent) }
         Box(Modifier.size(side)) {
             live?.let { l ->
                 Canvas(Modifier.fillMaxSize()) { console(l.model, tint, light) }
                 if (!Stage3d.failed) key(l) { AndroidView({ LiveView(it, l) { shown = true } }, Modifier.fillMaxSize()) }
             }
         }
-        Text(g.title, color = Fg, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp))
+        // Bruitage quand le support est en place.
+        if (Theme.ink) {
+            val pop by animateFloatAsState(if (landed) 1f else 0f, spring(dampingRatio = .45f, stiffness = 900f), label = "clac")
+            if (landed) Box(Modifier.align(Alignment.TopEnd).padding(top = side * .12f, end = 28.dp).graphicsLayer { scaleX = pop; scaleY = pop; rotationZ = -9f }.burst(true, accent, 34.dp)) {
+                CutTitle(if (id?.let(Insert3d::isDisc) == true) "Vrrr !" else "Clac !", 44, accent)
+            }
+            Box(Modifier.align(Alignment.BottomCenter).padding(24.dp)) { CutTitle(g.title, 20, accent) }
+        } else Text(g.title, color = Fg, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp))
         Box(Modifier.fillMaxSize().alpha(dark.value).background(Color.Black))
     }
 }

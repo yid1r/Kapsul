@@ -153,7 +153,7 @@ internal val LocalLook = staticCompositionLocalOf { Look(Color(0xFFFFC94A), Colo
 internal fun look(st: LauncherState) = Look(
     accent = Color(st.accentColor()),
     text = Color(st.textColorValue()).let { if (Theme.ink && it.luminance() > .22f) Ink else it },
-    shape = when (st.shape) { "square" -> RoundedCornerShape(8); "round" -> CircleShape; else -> RoundedCornerShape(22) },
+    shape = when (st.shape) { "square" -> RoundedCornerShape(8); "round" -> CircleShape; else -> if (Theme.ink) CutShape(3) else RoundedCornerShape(22) },
     k = when (st.size) { "s" -> .82f; "l" -> 1.2f; else -> 1f },
 )
 
@@ -205,13 +205,16 @@ internal fun BoxScope.SlideFrame(target: () -> Rect?, index: Any?, shape: Shape,
             val sw = width.toPx()
             if (fill.alpha > 0f && !(Theme.ink && sw > 0f)) translate(r.left, r.top) { drawOutline(shape.createOutline(r.size, layoutDirection, this), fill) }
             if (Theme.ink && sw > 0f) {
-                // Ligne : aplat de couleur cerné d'encre. Case : large bande de couleur autour, entre deux traits.
-                val line = 2.5.dp.toPx(); val band = if (fill.alpha == 1f) 0f else 5.dp.toPx()
-                val g = band / 2
+                // Ligne : bandeau de couleur à liseré blanc. Case : bande de couleur tout autour, entre deux traits.
+                val line = 2.5.dp.toPx(); val band = if (fill.alpha == 1f) 2.dp.toPx() else 5.dp.toPx()
+                val g = if (fill.alpha == 1f) 0f else band / 2 + 2.dp.toPx()
                 translate(r.left - g, r.top - g) {
                     val o = shape.createOutline(Size(r.width + 2 * g, r.height + 2 * g), layoutDirection, this)
-                    if (band == 0f) { translate(2.5.dp.toPx(), 3.5.dp.toPx()) { drawOutline(o, Ink) }; drawOutline(o, fill); drawOutline(o, Ink, style = Stroke(line)) }
-                    else {
+                    if (fill.alpha == 1f) {
+                        val edge = Stroke(2 * (band + line))
+                        translate(5.dp.toPx(), 5.dp.toPx()) { drawOutline(o, Ink); drawOutline(o, Ink, style = edge) }
+                        drawOutline(o, Ink, style = edge); drawOutline(o, Color.White, style = Stroke(2 * band)); drawOutline(o, fill)
+                    } else {
                         if (fill.alpha > 0f) drawOutline(o, fill)
                         drawOutline(o, Ink, style = Stroke(band + 2 * line)); drawOutline(o, color, style = Stroke(band))
                     }
@@ -430,12 +433,12 @@ private fun ToastView(st: LauncherState, modifier: Modifier) {
     val msg = st.toast ?: return
     LaunchedEffect(msg) { delay(2600); st.toast = null }
     Text(
-        msg, color = Fg, fontSize = 15.sp, textAlign = TextAlign.Center,
+        msg, color = if (Theme.ink) Color.White else Fg, fontSize = 15.sp, textAlign = TextAlign.Center,
         modifier = modifier
             .padding(bottom = 72.dp, start = 24.dp, end = 24.dp)
-            .inked(RoundedCornerShape(14.dp))
-            .background(if (Theme.ink) Color.White else Color(0xEE0D1117), RoundedCornerShape(14.dp))
-            .border(1.dp, if (Theme.ink) Color.Transparent else Color(0xFF233041), RoundedCornerShape(14.dp))
+            .inked(soft(14.dp))
+            .background(if (Theme.ink) Ink else Color(0xEE0D1117), soft(14.dp))
+            .border(1.dp, if (Theme.ink) Color.Transparent else Color(0xFF233041), soft(14.dp))
             .padding(horizontal = 18.dp, vertical = 10.dp),
     )
 }
@@ -473,18 +476,13 @@ private fun bgPhase() = (System.currentTimeMillis() % 14_000L) / 14_000f
 
 @Composable
 private fun Pattern(bg: String, tint: Color) {
+    val accent = LocalLook.current.accent
     val pattern = bg == "squares" || bg == "dots"
     // Phase tirée de l'horloge : l'animation continue au même point quand on ouvre ou ferme un écran.
     val phase = if (pattern) produceState(bgPhase()) { while (true) withFrameMillis { value = bgPhase() } } else null
     Canvas(Modifier.fillMaxSize()) {
         if (Theme.ink) {
-            // Papier teinté par la console : aplats nets, et trame de points quand le fond est fixe.
-            val base = if (bg == "night") Color(0xFF7F93CC) else tint
-            drawRect(mix(base, Color.White, .80f))
-            drawPath(androidx.compose.ui.graphics.Path().apply {
-                moveTo(0f, size.height * .78f); lineTo(size.width, size.height * .52f); lineTo(size.width, size.height); lineTo(0f, size.height); close()
-            }, mix(base, Color.White, .68f))
-            if (!pattern) halftone(mix(base, Color.White, .52f))
+            comic(if (bg == "night") Color(0xFF6C7BD0) else tint, accent, rays = !pattern)
         } else if (bg == "night") {
             drawRect(Brush.radialGradient(listOf(Color(0xFF1A2433), Color(0xFF0A0E14), Color(0xFF06080B)), center = Offset(size.width * .8f, 0f), radius = size.width))
         }
@@ -517,7 +515,7 @@ private fun TopBar(st: LauncherState) {
     val lk = LocalLook.current
     Row(TopBarModifier(st), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
-            if (!st.portrait) Text("KAPSUL", color = Fg, fontWeight = FontWeight.Black, fontSize = 16.sp, letterSpacing = 1.sp)
+            if (Theme.ink && !st.portrait) CutTitle("Kapsul", 17, lk.accent) else if (!st.portrait) Text("KAPSUL", color = Fg, fontWeight = FontWeight.Black, fontSize = 16.sp, letterSpacing = 1.sp)
         }
         Tabs(st)
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
@@ -539,9 +537,9 @@ internal fun TopBarModifier(st: LauncherState) = Modifier.fillMaxWidth().height(
 internal fun CornerButton(icon: String, active: Boolean, onClick: () -> Unit) {
     val lk = LocalLook.current
     Box(
-        Modifier.size(44.dp).inked(CircleShape, 2.dp, 3.dp).clip(CircleShape).background(if (active) lk.accent else paper(0x22)).clickable(onClick = onClick),
+        Modifier.size(44.dp).padding(if (Theme.ink) 3.dp else 0.dp).inked(pill(5), 2.5.dp, 2.dp).clip(pill(5)).background(if (active) lk.accent else if (Theme.ink) Ink else paper(0x22)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { KIcon(icon, if (active) OnAccent else Fg, 26.dp) }
+    ) { KIcon(icon, if (active) OnAccent else if (Theme.ink) Color.White else Fg, 26.dp) }
 }
 
 private val TAB_ICONS = mapOf(Section.HOME to "home", Section.EMU to "pad", Section.APPS to "apps")
@@ -553,13 +551,13 @@ private fun Tabs(st: LauncherState) {
     val bounds = remember { mutableStateMapOf<Section, Rect>() }
     var origin by remember { mutableStateOf(Offset.Zero) }
     val style = if (st.portrait && st.tabStyle == "both") "icons" else st.tabStyle
-    Box(Modifier.inked(CircleShape, 2.dp, 3.dp).background(if (Theme.ink) Color.White else Color(0x40000000), CircleShape).onGloballyPositioned { origin = it.positionInRoot() }) {
-        SlideFrame({ bounds[st.section]?.translate(-origin.x, -origin.y) }, st.section, CircleShape, Color.Transparent, if (Theme.ink) lk.accent else Fg, 0.dp)
+    Box(Modifier.inked(pill(2), 2.5.dp, 3.dp).background(if (Theme.ink) Ink else Color(0x40000000), pill(2)).padding(horizontal = if (Theme.ink) 10.dp else 0.dp).onGloballyPositioned { origin = it.positionInRoot() }) {
+        SlideFrame({ bounds[st.section]?.translate(-origin.x, -origin.y) }, st.section, pill(7), Color.Transparent, if (Theme.ink) lk.accent else Fg, 0.dp)
         Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (st.hints) Shoulder(st, 'l')
             Section.entries.forEach { s ->
                 val on = s == st.section
-                val c by animateColorAsState(if (on) (if (Theme.ink) textOn(lk.accent) else Bg) else Mute, ease(300), label = "tab")
+                val c by animateColorAsState(if (on) (if (Theme.ink) textOn(lk.accent) else Bg) else if (Theme.ink) Color.White else Mute, ease(300), label = "tab")
                 Row(
                     Modifier.clip(CircleShape)
                         .onGloballyPositioned { p -> val o = p.positionInRoot(); bounds[s] = Rect(o.x, o.y, o.x + p.size.width, o.y + p.size.height) }
@@ -598,7 +596,7 @@ private fun Shoulder(st: LauncherState, which: Char) {
     val (l, r) = shoulders(st)
     Text(
         if (which == 'l') l else r, color = if (Theme.ink) Ink else Color(0xFFCFD7E1), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
-        modifier = Modifier.background(tone(0x22), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+        modifier = Modifier.background(if (Theme.ink) Color.White else tone(0x22), RoundedCornerShape(if (Theme.ink) 3.dp else 6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
 
@@ -633,7 +631,7 @@ internal fun Glyph(st: LauncherState, role: Char) {
     }
     val (ch, col) = glyph(st, role)
     Box(
-        Modifier.heightIn(min = 24.dp).widthIn(min = 24.dp).inked(CircleShape, 1.8.dp, 2.dp).background(if (st.buttons == "ps") Color(0xFF1D2430) else col, CircleShape)
+        Modifier.heightIn(min = 24.dp).widthIn(min = 24.dp).inked(CircleShape, 0.dp, 0.dp, 1.5.dp).background(if (st.buttons == "ps") Color(0xFF1D2430) else col, CircleShape)
             .padding(horizontal = if (ch.length > 1) 6.dp else 0.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -660,12 +658,12 @@ internal fun Hints(st: LauncherState) {
     val shown = if (st.portrait) list.take(3) else list
     Row(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = if (st.portrait) 10.dp else 24.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (st.portrait) 12.dp else 20.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (Theme.ink) 7.dp else if (st.portrait) 12.dp else 20.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically,
     ) {
-        shown.forEach { (role, label) ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        shown.forEachIndexed { n, (role, label) ->
+            Row(if (Theme.ink) Modifier.slab(false, n + 11).padding(start = 12.dp, end = 14.dp, top = 4.dp, bottom = 4.dp) else Modifier, verticalAlignment = Alignment.CenterVertically) {
                 if (role != ' ') { Glyph(st, role); Spacer(Modifier.width(8.dp)) }
-                Text(label, color = Fg.copy(alpha = .85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(label, color = if (Theme.ink) Color.White else Fg.copy(alpha = .85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
     }
@@ -679,7 +677,7 @@ internal fun coverShapeOf(st: LauncherState, sys: GameSystem? = null): Shape = w
     st.coverRound(sys) -> CircleShape
     st.coverShape == "square" -> RoundedCornerShape(2.dp)
     st.coverShape == "rsquare" -> RoundedCornerShape(16)
-    st.model3d(sys) != null -> RoundedCornerShape(12.dp)
+    st.model3d(sys) != null -> soft(12.dp, 4)
     st.asSupport && mediaOf(sys?.id) == Media.UMD -> RoundedCornerShape(topStartPercent = 45, topEndPercent = 45, bottomStartPercent = 10, bottomEndPercent = 10)
     st.asSupport -> RoundedCornerShape(topStartPercent = 6, topEndPercent = 6, bottomStartPercent = 12, bottomEndPercent = 12)
     else -> RoundedCornerShape(6.dp)
@@ -701,7 +699,7 @@ fun Cover(st: LauncherState, g: Game, modifier: Modifier = Modifier, selected: B
     LaunchedEffect(g.key, st.covers.version) { st.covers.request(g) }
     val shape = coverShapeOf(st, g.sys)
     val round = st.coverRound(g.sys)
-    st.model3d(g.sys, g)?.let { return Support3d(st, g, it, modifier.aspectRatio(st.coverRatio(g)).ring(selected, lk.accent, shape), live) }
+    st.model3d(g.sys, g)?.let { return Support3d(st, g, it, modifier.aspectRatio(st.coverRatio(g)).then(if (Theme.ink) Modifier.burst(selected, lk.accent) else Modifier.ring(selected, lk.accent, shape)), live) }
     val media = if (st.asSupport) mediaOf(g.sys.id) else null
     val shell = media == Media.CART || media == Media.UMD
     if (media != null && g.rom != null) {
@@ -737,7 +735,7 @@ fun Cover(st: LauncherState, g: Game, modifier: Modifier = Modifier, selected: B
     }
     // Boîte : l'image entière, sans rognage (le cadre a déjà son format).
     Box(
-        modifier.aspectRatio(st.coverRatio(g)).inked(shape, 2.2.dp, 3.dp).clip(shape).background(if (shell) shellColor(g.sys) else Color(0xFF151A22)).ring(selected, lk.accent, shape),
+        modifier.aspectRatio(st.coverRatio(g)).burst(selected, lk.accent, 18.dp).inked(shape, 2.2.dp, 3.dp, 2.dp).clip(shape).background(if (shell) shellColor(g.sys) else Color(0xFF151A22)).ring(selected, lk.accent, shape),
         contentAlignment = Alignment.Center,
     ) {
         when (media) {
@@ -783,7 +781,7 @@ private fun SupportImage(img: ImageBitmap, g: Game, media: Media, modifier: Modi
 internal fun cardShapeOf(st: LauncherState, k: Float = 1f): Shape = when (st.cardCorner) {
     "square" -> RoundedCornerShape(4.dp)
     "round" -> CircleShape
-    else -> RoundedCornerShape(26.dp * k)
+    else -> soft(26.dp * k, 6)
 }
 
 /** Logo (image du nom) d'une console ou d'un jeu, seulement si les noms sont affichés en logo. */
@@ -809,7 +807,7 @@ internal fun Tile(label: String, selected: Boolean, onClick: () -> Unit, onLong:
             contentAlignment = Alignment.Center,
         ) { content() }
         Spacer(Modifier.height(6.dp))
-        Text(label, color = if (selected) Fg else Mute, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(label, color = if (selected || Theme.ink) Fg else Mute, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 
@@ -900,10 +898,10 @@ private fun EmuHome(st: LauncherState) {
         Row(Modifier.padding(start = if (st.portrait) 16.dp else 40.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("consoles" to "Consoles", "dossiers" to "Dossiers").forEach { (id, label) ->
                 val on = st.tab == id
-                val bgc by animateColorAsState(if (on) (if (Theme.ink) Color.White else tone(0x22)) else Color.Transparent, ease(300), label = "t")
+                val bgc by animateColorAsState(if (on) (if (Theme.ink) Ink else tone(0x22)) else Color.Transparent, ease(300), label = "t")
                 Text(
-                    label, color = if (on) Fg else Mute, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.then(if (on) Modifier.inked(CircleShape, 2.dp, 2.dp) else Modifier).clip(CircleShape).background(bgc)
+                    label, color = if (on) (if (Theme.ink) Color.White else Fg) else Mute, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.then(if (on) Modifier.inked(pill(9), 2.2.dp, 0.dp, 1.5.dp) else Modifier).clip(pill(9)).background(bgc)
                         .clickable { if (!on) { st.moving = null; st.input(Act.Y) } }.padding(horizontal = 14.dp, vertical = 5.dp),
                 )
             }
@@ -953,14 +951,15 @@ private fun ShelfCard(st: LauncherState, s: Shelf, ring: Boolean, modifier: Modi
         st.cardStyle == "outline" -> Modifier.background(if (Theme.ink) mix(c, Color.White, .82f) else Color(0x55000000)).border(if (Theme.ink) 7.dp else 3.dp, c.copy(alpha = .85f), shape)
         else -> Modifier.background(cardFill(c, .65f))
     }
-    Box(modifier.inked(shape, 3.dp, 6.dp).clip(shape).then(bgMod).ring(ring, frameColor(st, lk, true), shape, 4.dp).combinedClickable(onClick = onClick, onLongClick = onLong)) {
+    Box(modifier.burst(ring, lk.accent, 28.dp).inked(shape, 3.dp, 6.dp, 3.dp).clip(shape).then(bgMod).ring(ring && (!Theme.ink || movingShelves(st)), frameColor(st, lk, true), shape, 4.dp).combinedClickable(onClick = onClick, onLongClick = onLong)) {
         when {
             plus -> Box(Modifier.align(Alignment.Center)) { PlusTile(if (s == Shelf.AddSystem) "Plateforme" else "Dossier") }
             img != null -> Image(img, s.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             logo != null -> Image(logo, s.name, Modifier.fillMaxSize(.62f).align(Alignment.Center), contentScale = ContentScale.Fit)
             else -> {
                 val titleColor = if (Theme.ink) (if (st.cardStyle == "color") textOn(c) else Ink) else if (st.cardStyle == "outline") mix(c, Color.White, .35f) else Color.White
-                Text(
+                if (Theme.ink) CutTitle(s.short, (34 * lk.k).toInt(), if (st.cardStyle == "color") lk.accent else c, Modifier.align(Alignment.Center).padding(horizontal = 12.dp))
+                else Text(
                     s.short, color = titleColor, fontWeight = FontWeight.Black, fontSize = 32.sp * lk.k, maxLines = 2,
                     textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp),
                 )
@@ -1003,7 +1002,8 @@ private fun Carousel(st: LauncherState) {
                 }
             }
             Spacer(Modifier.height(20.dp))
-            Text(shelves[sel].name, color = Fg, fontWeight = FontWeight.Bold, fontSize = 26.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+            if (Theme.ink) Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) { CutTitle(shelves[sel].name, 24, lk.accent) }
+            else Text(shelves[sel].name, color = Fg, fontWeight = FontWeight.Bold, fontSize = 26.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         }
     }
 }
@@ -1033,6 +1033,7 @@ private fun ShelfGrid(st: LauncherState) {
 private fun GameTitle(st: LauncherState, g: Game, size: Int, maxLogo: Dp, center: Boolean = false) {
     val logo = logoImage(st, "logo:${g.key}")
     if (logo != null) Image(logo, g.title, Modifier.heightIn(max = maxLogo).widthIn(max = maxLogo * 3), contentScale = ContentScale.Fit)
+    else if (Theme.ink && g.title.length <= 26) CutTitle(g.title, size, LocalLook.current.accent)
     else Text(
         g.title, color = Fg, fontSize = size.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
         textAlign = if (center) TextAlign.Center else TextAlign.Start, lineHeight = (size + 4).sp,
@@ -1048,7 +1049,7 @@ private fun Xmb(st: LauncherState) {
     val sel = st.shelfSel.coerceIn(0, shelves.lastIndex)
     val movingGames = st.moving?.kind == "games"
     // Mêmes formes que les cartes des consoles (réglage « Forme des consoles »).
-    val xmbShape = when (st.cardCorner) { "square" -> RoundedCornerShape(4.dp); "round" -> CircleShape; else -> RoundedCornerShape(22) }
+    val xmbShape = when (st.cardCorner) { "square" -> RoundedCornerShape(4.dp); "round" -> CircleShape; else -> if (Theme.ink) CutShape(8) else RoundedCornerShape(22) }
     BoxWithConstraints(Modifier.fillMaxSize().swipeTo(st, true, 90.dp, 64.dp, invert = st.moving == null)) {
         val iconW = 78.dp * lk.k
         val gap = 30.dp
@@ -1160,9 +1161,8 @@ private fun GamesScreen(st: LauncherState) {
     val shelfSys = (s as? Shelf.Sys)?.sys
     Column(Modifier.fillMaxSize().padding(horizontal = pad)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(12.dp).background(Color(s.color), CircleShape))
-            Spacer(Modifier.width(12.dp))
-            Text(s.name, color = Fg, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!Theme.ink) { Box(Modifier.size(12.dp).background(Color(s.color), CircleShape)); Spacer(Modifier.width(12.dp)) }
+            if (Theme.ink) CutTitle(s.name, 21, Color(s.color)) else Text(s.name, color = Fg, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(12.dp))
         if (games.isEmpty()) {
@@ -1232,28 +1232,28 @@ private fun GamesScreen(st: LauncherState) {
                 LaunchedEffect(sel) { list.ensureVisible(sel) }
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                     Box(Modifier.weight(1f).fillMaxHeight().swipeTo(st, mv, 0.dp, 52.dp, invert = false)) {
-                        ListFrame(list, sel, RoundedCornerShape(12.dp), frameColor(st, lk, mv), if (mv) frameFill(st, lk, true) else lk.row(0x22))
-                        LazyColumn(state = list, userScrollEnabled = !mv, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ListFrame(list, sel, soft(12.dp, 1), frameColor(st, lk, mv), if (mv) frameFill(st, lk, true) else lk.row(0x22))
+                        LazyColumn(state = list, userScrollEnabled = !mv, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (Theme.ink) 9.dp else 4.dp), contentPadding = PaddingValues(vertical = if (Theme.ink) 6.dp else 0.dp, horizontal = if (Theme.ink) 6.dp else 0.dp)) {
                             items(slots, key = ::keyOf) { i ->
                                 val on = i == sel
                                 Row(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    Modifier.fillMaxWidth().padding(end = if (Theme.ink) 8.dp else 0.dp).slab(on, i).clip(soft(12.dp))
                                         .combinedClickable(onClick = { st.touch(i) }, onLongClick = { st.longTouch(i) }).padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     if (plusAt(i)) {
-                                        KIcon("plus", Mute, 28.dp)
+                                        KIcon("plus", if (Theme.ink) (if (on) lk.onRow else Color.White) else Mute, 28.dp)
                                         Spacer(Modifier.width(12.dp))
-                                        Text(plusLabel, color = Mute, fontSize = 17.sp * lk.k, fontWeight = FontWeight.SemiBold)
+                                        Text(plusLabel, color = if (Theme.ink) (if (on) lk.onRow else Color.White) else Mute, fontSize = 17.sp * lk.k, fontWeight = FontWeight.SemiBold)
                                     } else {
                                         val g = games[i]
                                         Cover(st, g, Modifier.width(30.dp))
                                         Spacer(Modifier.width(12.dp))
                                         Text(
-                                            g.title, color = if (on) lk.onRow else Fg.copy(alpha = .8f), fontSize = 17.sp * lk.k, fontWeight = FontWeight.SemiBold,
+                                            g.title, color = if (on) lk.onRow else if (Theme.ink) Color.White else Fg.copy(alpha = .8f), fontSize = 17.sp * lk.k, fontWeight = FontWeight.SemiBold,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                                         )
-                                        if (st.isFav(g.key)) Text("★", color = if (Theme.ink) (if (on) lk.onRow else Ink) else lk.accent, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp))
+                                        if (st.isFav(g.key)) Text("★", color = if (Theme.ink && on) lk.onRow else lk.accent, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp))
                                     }
                                 }
                             }
@@ -1278,7 +1278,7 @@ internal fun GameSheet(st: LauncherState, g: Game, compact: Boolean) {
             GameTitle(st, g, if (compact) 22 else 30, if (compact) 70.dp else 100.dp)
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOfNotNull(g.sys.short, if (st.isFav(g.key)) "★ Favori" else null).forEach {
-                    Text(it, color = Fg.copy(alpha = .85f), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.inked(CircleShape, 1.8.dp, 0.dp).background(paper(0x1F), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp))
+                    Text(it, color = Fg.copy(alpha = .85f), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.inked(pill(4), 1.8.dp, 2.dp).background(paper(0x1F), pill(4)).padding(horizontal = 10.dp, vertical = 4.dp))
                 }
             }
             if (!compact) {
@@ -1309,7 +1309,7 @@ internal fun GameSheet(st: LauncherState, g: Game, compact: Boolean) {
 @Composable
 internal fun SmallButton(label: String, bg: Color, fg: Color, onClick: () -> Unit) = Text(
     label, color = fg, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
-    modifier = Modifier.inked(CircleShape, 2.dp, 3.dp).clip(CircleShape).background(bg).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
+    modifier = Modifier.inked(pill(label.length), 2.5.dp, 3.dp, 2.dp).clip(pill(label.length)).background(bg).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
 )
 
 // ---------- Applis ----------
@@ -1359,7 +1359,7 @@ internal fun SearchField(st: LauncherState, value: String, onChange: (String) ->
         textStyle = LocalTextStyle.current.copy(color = Fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
         cursorBrush = SolidColor(lk.accent),
         modifier = Modifier.fillMaxWidth().onGloballyPositioned { searchBounds = it.boundsInRoot() }.focusRequester(fr).onFocusChanged { focused = it.isFocused; st.searchFocused = it.isFocused }
-            .inked(CircleShape, 2.dp, 3.dp).background(paper(0x14), CircleShape).ring(focused, lk.accent, CircleShape, 2.dp)
+            .padding(if (Theme.ink) 4.dp else 0.dp).inked(pill(12), 2.5.dp, 3.dp, 0.dp).background(paper(0x14), pill(12)).ring(focused, lk.accent, pill(12), 2.dp)
             .padding(horizontal = 18.dp, vertical = 10.dp),
         decorationBox = { inner ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1381,10 +1381,11 @@ internal fun SearchField(st: LauncherState, value: String, onChange: (String) ->
 fun SecondScreenUi(st: LauncherState) {
     val type = if (Theme.ink) LocalTextStyle.current.copy(fontFamily = HandFont) else LocalTextStyle.current
     CompositionLocalProvider(LocalLook provides look(st), LocalTextStyle provides type) {
+        val accent2 = LocalLook.current.accent
         val tint by animateColorAsState(Color(st.tint()), tween(500), label = "t2")
         Box(
             Modifier.fillMaxSize().background(Bg).drawBehind {
-                if (Theme.ink) { drawRect(mix(tint, Color.White, .80f)); halftone(mix(tint, Color.White, .56f)) }
+                if (Theme.ink) comic(tint, accent2)
                 else drawRect(Brush.radialGradient(listOf(tint.copy(alpha = .25f), Color.Transparent), center = Offset(size.width * .85f, 0f), radius = size.width * .8f))
             }.safeDrawingPadding().padding(24.dp),
         ) {
@@ -1398,6 +1399,7 @@ private fun Label2(t: String) = Text(t.uppercase(), color = Mute, fontSize = 12.
 
 @Composable
 private fun DetailsPanel(st: LauncherState) {
+    val lk2 = LocalLook.current
     val g = st.selectedGame()
     Column(Modifier.fillMaxSize()) {
         when {
@@ -1418,7 +1420,7 @@ private fun DetailsPanel(st: LauncherState) {
                 val games = st.gamesOf(s)
                 Label2(if (s is Shelf.Sys) "Plateforme" else "Dossier")
                 Spacer(Modifier.height(10.dp))
-                Text(s.name, color = Fg, fontSize = 36.sp, fontWeight = FontWeight.Bold)
+                if (Theme.ink) CutTitle(s.name, 36, lk2.accent) else Text(s.name, color = Fg, fontSize = 36.sp, fontWeight = FontWeight.Bold)
                 Text(shelfSubtitle(st, s), color = Mute, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
                 Text(countLabel(st, s) ?: "", color = Fg.copy(alpha = .8f), fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
                 Spacer(Modifier.height(18.dp))
@@ -1470,7 +1472,7 @@ private fun NavPanel(st: LauncherState) {
             LazyVerticalGrid(GridCells.Fixed(3), state = grid, modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 itemsIndexed(items) { i, (label, color) ->
                     Row(
-                        Modifier.fillMaxWidth().height(58.dp).inked(RoundedCornerShape(14.dp), 2.dp, 3.dp).clip(RoundedCornerShape(14.dp)).background(paper(0x10))
+                        Modifier.fillMaxWidth().height(58.dp).inked(soft(14.dp), 2.dp, 3.dp).clip(soft(14.dp)).background(paper(0x10))
                             .clickable { st.touch(i) }.padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1479,7 +1481,7 @@ private fun NavPanel(st: LauncherState) {
                     }
                 }
             }
-            GridFrame(grid, sel, RoundedCornerShape(14.dp), lk.accent, tone(if (Theme.ink) 0 else 0x1A))
+            GridFrame(grid, sel, soft(14.dp), lk.accent, tone(if (Theme.ink) 0 else 0x1A))
         }
         Spacer(Modifier.height(12.dp))
         val (l, r) = shoulders(st)
@@ -1487,7 +1489,7 @@ private fun NavPanel(st: LauncherState) {
             listOf("‹ $l" to Act.L, "Retour" to Act.B, "Options" to Act.LONG, "Paramètres" to Act.START, "$r ›" to Act.R).forEach { (label, act) ->
                 Text(
                     label, color = Fg, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f).inked(RoundedCornerShape(14.dp), 2.dp, 3.dp).clip(RoundedCornerShape(14.dp)).background(paper(0x1A)).clickable { st.input(act) }.padding(vertical = 14.dp),
+                    modifier = Modifier.weight(1f).inked(soft(14.dp), 2.dp, 3.dp).clip(soft(14.dp)).background(paper(0x1A)).clickable { st.input(act) }.padding(vertical = 14.dp),
                 )
             }
         }

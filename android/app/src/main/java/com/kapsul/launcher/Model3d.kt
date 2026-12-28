@@ -111,7 +111,7 @@ object Camera3d {
     private val TAN = tan(8f * PI.toFloat() / 180f)
     const val REST = -24f
     const val TILT = 7f
-    private const val MARGIN = 1.04f
+    private const val MARGIN = 1.10f
 
     /** Angle à l'instant [t] (secondes). Part toujours de la position de repos. */
     fun angle(mode: String, t: Float): Float = when (mode) {
@@ -297,6 +297,7 @@ uniform float uMetal;
 uniform float uRough;
 uniform float uTextured;
 uniform float uToon;
+uniform float uDot;
 uniform vec4 uFlat;
 uniform float uDistance;
 uniform sampler2D uTex;
@@ -326,6 +327,9 @@ void main() {
     base.rgb = base.rgb * 0.92 + 0.03;
     float l = dot(n, normalize(vec3(-0.40, 0.55, 0.80)));
     float tone = l > 0.62 ? 1.0 : (l > 0.28 ? 0.66 : 0.36);
+    // Trame de points au bord de l'ombre.
+    vec2 q = fract(gl_FragCoord.xy / uDot * mat2(0.7071, -0.7071, 0.7071, 0.7071)) - 0.5;
+    if (l > 0.28 && l < 0.62 && length(q) < 0.62 * (0.62 - l) / 0.34 + 0.10) tone = 0.36;
     vec3 c = base.rgb * mix(vec3(0.80, 0.84, 1.10), vec3(1.0), tone) * tone;
     vec3 r = reflect(-v, n);
     if (uMetal > 0.5) c = base.rgb * (r.y + r.x * 0.6 > 0.25 ? 1.0 : (r.y > -0.45 ? 0.72 : 0.42));

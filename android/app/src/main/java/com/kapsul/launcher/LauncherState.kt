@@ -26,7 +26,7 @@ import java.text.Normalizer
 
 const val HOME_COLS = 6
 const val APP_COLS = 8
-const val VERSION = "0.9.0"
+const val VERSION = "0.10.0"
 
 /** Ce que l'activité sait faire pour l'état : ouvrir les sélecteurs de fichiers d'Android. */
 interface Pickers {
@@ -1300,7 +1300,7 @@ class LauncherState(
             toggle("Indications des boutons", "hints", { hints }, { hints = it }),
         )),
         SCat("Thème", "theme", listOf(
-            choice("Style de l'interface", "look", { look }, { look = it; Theme.ink = it == "ink" }, listOf("ink" to "Dessiné (clair)", "dark" to "Sombre")),
+            choice("Style de l'interface", "look", { look }, { look = it; Theme.ink = it == "ink" }, listOf("ink" to "Dessiné (BD)", "dark" to "Sombre")),
             SRow.Colors("Couleur principale (sélection, boutons)", { accent }, { accent = it; put("accent", it) }, ACCENTS) {
                 openColorPick("Couleur principale", accentColor()) { c -> accent = hexColor(c); put("accent", accent) }
             },
