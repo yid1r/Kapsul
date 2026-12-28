@@ -6,11 +6,17 @@ Launcher Android pour consoles portables : pensé pour la manette, personnalisab
 - **[Cahier des charges](docs/CAHIER-DES-CHARGES.md)** : la liste des fonctionnalités voulues.
 - **[Prototype interactif](prototype/index.html)** : ouvrir le fichier dans un navigateur. Flèches pour naviguer, Entrée pour valider (maintenir pour modifier), Échap pour revenir, Q / E pour changer de section, O pour les paramètres. Une manette branchée fonctionne aussi.
 
-## Application Android (v0.5)
+## Application Android (v0.6)
 
 Le code est dans `android/` (Kotlin, Jetpack Compose). Pour compiler : installer le SDK Android, puis `cd android && ./gradlew assembleRelease`. L'APK se trouve dans `android/app/build/outputs/apk/release/`. GitHub Actions compile aussi l'APK à chaque modification de `android/` (onglet Actions, artefact `kapsul-apk`).
 
 Captures (générées par `./gradlew testDebugUnitTest`, sans appareil) : [docs/screens](docs/screens).
+
+Nouveautés de la v0.6 :
+- **Vraies images des supports** : avec le format de jeux « Support », chaque jeu reçoit l'image de sa cartouche, de son CD ou de son UMD. Télécharger une fois la base (Paramètres > Jeux et plateformes > **Base des supports et jaquettes**), puis chaque jeu ajouté est reconnu à son titre, même si le fichier n'est pas nommé comme No-Intro. Sans image du support, la jaquette reste posée sur la cartouche ou l'UMD dessiné.
+- **Jaquettes** : celles que libretro-thumbnails n'a pas sont cherchées dans cette même base.
+- **Menu d'un jeu** : « Image du support » pour mettre la sienne, « Corriger le jeu reconnu » si le titre a été mal deviné.
+- La base vient de la LaunchBox Games Database et reste sur l'appareil. Les images appartiennent à leurs éditeurs : ne pas les distribuer avec l'application.
 
 Nouveautés de la v0.5 (retour de l'issue #5) :
 - **Paramètres** : le bouton ← est à la place exacte de l'engrenage, plus de ligne « Retour » ni de bouton en haut à gauche. Le fond animé continue sans repartir de zéro. Premier toucher sur un réglage : il est sélectionné ; deuxième toucher : il change. Volumes avec flèches ‹ ›, en glissant le doigt sur la barre ou avec la croix gauche / droite. L'astuce s'affiche en texte normal.

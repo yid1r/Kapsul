@@ -99,6 +99,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -650,6 +652,10 @@ fun Cover(st: LauncherState, g: Game, modifier: Modifier = Modifier, selected: B
     val round = st.coverRound(g.sys)
     val media = if (st.coverShape == "media") mediaOf(g.sys.id) else null
     val shell = media == Media.CART || media == Media.UMD
+    if (media != null && g.rom != null) {
+        LaunchedEffect(g.key, st.covers.version) { st.covers.requestMedia(g) }
+        st.covers.images[Covers.mediaKey(g.key)]?.let { return SupportImage(it, g, media, modifier.aspectRatio(st.coverRatio(g)).ring(selected, lk.accent, shape), shape) }
+    }
     val art: @Composable (Modifier) -> Unit = { m ->
         Box(m, contentAlignment = Alignment.Center) {
             when {
@@ -698,6 +704,31 @@ fun Cover(st: LauncherState, g: Game, modifier: Modifier = Modifier, selected: B
             drawCircle(Color(0x55FFFFFF), r * .2f, center)
             drawCircle(Bg, r * .09f, center)
             drawCircle(Color(0x33FFFFFF), r - 1.dp.toPx(), center, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+        }
+    }
+}
+
+/** Le disque seul : les quatre coins de l'image sont vides. Un UMD dans sa coque a des coins pleins en bas. */
+private fun isBareDisc(img: ImageBitmap): Boolean {
+    val b = img.asAndroidBitmap()
+    if (!b.hasAlpha() || abs(b.width - b.height) > b.width * .06f) return false
+    val dx = (b.width * .08f).toInt(); val dy = (b.height * .08f).toInt()
+    return listOf(dx to dy, b.width - 1 - dx to dy, dx to b.height - 1 - dy, b.width - 1 - dx to b.height - 1 - dy)
+        .all { (x, y) -> b.getPixel(x, y) ushr 24 < 40 }
+}
+
+/** Le support du jeu tel qu'il est : l'image montre déjà la cartouche, le disque ou l'UMD. */
+@Composable
+private fun SupportImage(img: ImageBitmap, g: Game, media: Media, modifier: Modifier, shape: Shape) {
+    val bare = remember(img) { media == Media.UMD && isBareDisc(img) }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        when {
+            // Image du disque sans sa coque : on dessine la coque de l'UMD autour.
+            bare -> Box(Modifier.fillMaxSize().clip(shape).background(shellColor(g.sys)), contentAlignment = Alignment.Center) {
+                Image(img, g.title, Modifier.fillMaxSize(.9f), contentScale = ContentScale.Fit)
+            }
+            media == Media.DISC -> Image(img, g.title, Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+            else -> Image(img, g.title, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         }
     }
 }

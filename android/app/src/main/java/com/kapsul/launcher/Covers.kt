@@ -24,12 +24,16 @@ import java.security.MessageDigest
 
 /**
  * Jaquettes, par ordre de priorité : image choisie par l'utilisateur, image à côté de la ROM,
- * puis jaquette téléchargée depuis libretro-thumbnails (nom de fichier No-Intro).
+ * puis jaquette téléchargée depuis libretro-thumbnails (nom de fichier No-Intro), puis celle du jeu reconnu
+ * par son titre dans [MediaDb]. L'image du support (cartouche, CD, UMD) est rangée à part, sous « media:<jeu> ».
  */
 class Covers(private val ctx: Context, private val scope: CoroutineScope) {
     val images = mutableStateMapOf<String, ImageBitmap>()
     var version by mutableIntStateOf(0)
     var download = true
+    val db = MediaDb(ctx)
+    /** Titre corrigé par l'utilisateur pour un jeu mal reconnu. */
+    var titleFix: (String) -> String? = { null }
     private val pending = HashSet<String>()
     private val net = Semaphore(3)
     private val customDir = File(ctx.filesDir, "covers").apply { mkdirs() }
@@ -52,6 +56,53 @@ class Covers(private val ctx: Context, private val scope: CoroutineScope) {
         }
     }
 
+    /** Image du support lui-même (la vraie cartouche, le vrai disque). Rien si l'utilisateur a choisi sa propre jaquette. */
+    fun requestMedia(g: Game) {
+        val key = mediaKey(g.key)
+        if (g.rom == null || key in images || !pending.add(key)) return
+        scope.launch(Dispatchers.IO) {
+            val bmp = try { loadMedia(g, key) } catch (_: Exception) { null }
+            withContext(Dispatchers.Main) { if (bmp != null) images[key] = bmp.asImageBitmap() else failed.add(key) }
+        }
+    }
+
+    private suspend fun loadMedia(g: Game, key: String): Bitmap? {
+        custom(key).takeIf { it.exists() }?.let { f -> return decode(MEDIA_PX) { f.inputStream() } }
+        if (hasCustom(g.key)) return null
+        val t = thumb(key)
+        val bmp = when {
+            t.exists() -> decode(MEDIA_PX) { t.inputStream() }
+            !download || !db.ready || miss(key).exists() -> null
+            else -> net.withPermit { fetchKnown(g, MediaDb.SUPPORT_TYPES.getValue(mediaOf(g.sys.id)), key, MEDIA_PX) }
+        }
+        return bmp?.let(::trim)
+    }
+
+    /** Image du jeu reconnu par son titre, ou null (et on s'en souvient, sauf si c'est le réseau qui a échoué). */
+    private fun fetchKnown(g: Game, types: List<String>, key: String, max: Int): Bitmap? {
+        val file = g.rom!!.fileName
+        val url = db.find(g.sys.id, file, titleFix(g.key))?.let { db.imageUrl(it, types, Titles.regions(file)) }
+        if (url == null) { miss(key).createNewFile(); return null }
+        return fetch(URL(url), key, max)
+    }
+
+    /** Retire les marges transparentes, pour que tous les supports aient la même taille à l'écran. */
+    private fun trim(b: Bitmap): Bitmap {
+        if (!b.hasAlpha()) return b
+        val w = b.width; val h = b.height
+        val px = IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h) }
+        var l = w; var t = h; var r = -1; var bt = -1
+        for (y in 0 until h) for (x in 0 until w) if (px[y * w + x] ushr 24 > 24) {
+            if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; bt = y
+        }
+        return if (r <= l || bt <= t || (r - l + 1 == w && bt - t + 1 == h)) b else Bitmap.createBitmap(b, l, t, r - l + 1, bt - t + 1)
+    }
+
+    /** Oublie ce qui a été trouvé pour un jeu (après une correction de son titre). */
+    fun recheck(gameKey: String) {
+        listOf(gameKey, mediaKey(gameKey)).forEach { thumb(it).delete(); miss(it).delete(); forget(it) }
+    }
+
     /** Image personnelle seule (image d'une console, par exemple), sans recherche en ligne. */
     fun requestCustom(key: String) {
         if (key in images || !pending.add(key)) return
@@ -69,13 +120,22 @@ class Covers(private val ctx: Context, private val scope: CoroutineScope) {
         g.rom?.cover?.let { u -> decode { ctx.contentResolver.openInputStream(u) }?.let { return it } }
         val t = thumb(g.key)
         if (t.exists()) return decode { t.inputStream() }
-        if (!download || g.sys.thumbs.isEmpty() || g.rom == null || miss(g.key).exists()) return null
-        return net.withPermit { fetch(g, t) }
+        if (!download || g.rom == null || miss(g.key).exists()) return null
+        return net.withPermit {
+            // Titre corrigé à la main : la fiche choisie passe avant le nom du fichier.
+            if (g.sys.thumbs.isNotEmpty() && titleFix(g.key) == null) {
+                val name = g.rom.fileName.substringBeforeLast('.').replace(Regex("[&*/:`<>?\\\\|\"]"), "_")
+                fetch(URL("https://raw.githubusercontent.com/libretro-thumbnails/${g.sys.thumbs}/master/Named_Boxarts/${Uri.encode(name)}.png"), g.key, 360)?.let { return@withPermit it }
+                if (!miss(g.key).exists()) return@withPermit null // réseau absent : on réessaiera
+            }
+            if (!db.ready) return@withPermit null
+            miss(g.key).delete()
+            fetchKnown(g, MediaDb.BOX_TYPES, g.key, 360)
+        }
     }
 
-    private fun fetch(g: Game, out: File): Bitmap? {
-        val name = g.rom!!.fileName.substringBeforeLast('.').replace(Regex("[&*/:`<>?\\\\|\"]"), "_")
-        val url = URL("https://raw.githubusercontent.com/libretro-thumbnails/${g.sys.thumbs}/master/Named_Boxarts/${Uri.encode(name)}.png")
+    private fun fetch(url: URL, key: String, max: Int): Bitmap? {
+        val out = thumb(key)
         val c = url.openConnection() as HttpURLConnection
         return try {
             c.connectTimeout = 8000; c.readTimeout = 15000
@@ -84,9 +144,9 @@ class Covers(private val ctx: Context, private val scope: CoroutineScope) {
                     val tmp = File(out.path + ".part")
                     c.inputStream.use { i -> tmp.outputStream().use { i.copyTo(it) } }
                     tmp.renameTo(out)
-                    decode { out.inputStream() }
+                    decode(max) { out.inputStream() }
                 }
-                404 -> { miss(g.key).createNewFile(); null }
+                404 -> { miss(key).createNewFile(); null }
                 else -> null
             }
         } catch (_: Exception) {
@@ -111,7 +171,7 @@ class Covers(private val ctx: Context, private val scope: CoroutineScope) {
     }
 
     /** Taille de décodage selon l'usage : fonds d'écran en grand, le reste en vignette. */
-    private fun maxFor(key: String) = if (key.startsWith("bg:")) 1600 else if (key.startsWith("logo:")) 600 else 360
+    private fun maxFor(key: String) = if (key.startsWith("bg:")) 1600 else if (key.startsWith("logo:")) 600 else if (key.startsWith("media:")) MEDIA_PX else 360
 
     fun setCustom(key: String, uri: Uri) {
         scope.launch(Dispatchers.IO) {
@@ -154,7 +214,9 @@ class Covers(private val ctx: Context, private val scope: CoroutineScope) {
     }
 
     private fun forget(key: String) {
-        images.remove(key); pending.remove(key); failed.remove(key); version++
+        // La jaquette personnelle décide aussi de l'image du support.
+        for (k in listOf(key, mediaKey(key))) { images.remove(k); pending.remove(k); failed.remove(k) }
+        version++
     }
 
     /** Réessaie de télécharger les jaquettes introuvables (après un renommage de fichiers, par exemple). */
@@ -179,5 +241,10 @@ class Covers(private val ctx: Context, private val scope: CoroutineScope) {
             } else null
             withContext(Dispatchers.Main) { onDone(bmp?.asImageBitmap()) }
         }
+    }
+
+    companion object {
+        private const val MEDIA_PX = 480
+        fun mediaKey(gameKey: String) = "media:$gameKey"
     }
 }

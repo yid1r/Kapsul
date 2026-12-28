@@ -312,8 +312,32 @@ class LauncherState(
     fun textColorValue(): Long = parseColor(textColor) ?: TEXT_COLORS.firstOrNull { it.first == textColor }?.second ?: TEXT_COLORS[0].second
     fun textScale(): Float = when (textSize) { "s" -> 1f; "l" -> 1.32f; "xl" -> 1.5f; else -> 1.15f }
 
+    private fun titleFix(key: String) = str("fix_$key", "").ifEmpty { null }
+
+    /** Avancement du téléchargement de la base des supports (null : aucun en cours). */
+    var dbProgress by mutableStateOf<String?>(null)
+
+    fun updateMediaDb() {
+        if (dbProgress != null) return
+        dbProgress = "connexion…"
+        scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    covers.db.update { n, total ->
+                        val label = if (total > 0) "${n * 100 / total} % de ${total / 1_000_000} Mo" else "${n / 1_000_000} Mo"
+                        scope.launch { if (dbProgress != null) dbProgress = label }
+                    }
+                }
+            }
+            dbProgress = null
+            r.onSuccess { covers.retryMissing(); toast = "Base prête : $it jeux" }
+                .onFailure { toast = "Échec du téléchargement de la base : ${it.message ?: "réseau indisponible"}" }
+        }
+    }
+
     fun load() {
         loadedAt = System.currentTimeMillis()
+        covers.titleFix = ::titleFix
         covers.download = download
         scope.launch {
             val list = withContext(Dispatchers.IO) { Repo.loadApps(ctx) }
@@ -969,7 +993,9 @@ class LauncherState(
     fun coverRatio(g: Game? = null, sys: GameSystem? = g?.sys): Float = when (coverShape) {
         // Boîte : le format exact de l'image quand elle est là (le cadre colle à l'image), sinon celui de la console.
         "box" -> g?.let { covers.images[it.key] }?.let { (it.width.toFloat() / it.height).coerceIn(.45f, 1.8f) } ?: boxRatio(sys?.id)
-        "media" -> mediaRatio(sys?.id)
+        // Cartouche : le format exact de l'image du support quand elle est là.
+        "media" -> g?.takeIf { mediaOf(it.sys.id) == Media.CART }?.let { covers.images[Covers.mediaKey(it.key)] }
+            ?.let { (it.width.toFloat() / it.height).coerceIn(.6f, 1.8f) } ?: mediaRatio(sys?.id)
         else -> 1f
     }
 
@@ -996,6 +1022,9 @@ class LauncherState(
                     }
                     key.startsWith("bg:") -> crop = CropJob(uri, key, bgRatio(), "Fond d'écran (cadré pour l'écran à l'horizontale)")
                     key.startsWith("btn:") -> crop = CropJob(uri, key, 1f, "Icône du bouton ${key.removePrefix("btn:").uppercase()}", round = true)
+                    key.startsWith("media:") -> sys(key.removePrefix("media:").substringBefore('|')).let { s ->
+                        crop = CropJob(uri, key, mediaRatio(s?.id), "Image du support", round = mediaOf(s?.id) == Media.DISC)
+                    }
                     key.startsWith("shelf:") -> crop = CropJob(uri, key, cardRatio(), "Image de la carte")
                     else -> {
                         val s = sys(key.substringBefore('|'))
@@ -1045,6 +1074,16 @@ class LauncherState(
             if (section != Section.HOME) add(MenuItem(if (g.key in home) "Retirer de l'accueil" else "Ajouter à l'accueil") { togglePin(g.key, g.title) })
             if (section == Section.EMU && shelf != null && shelf != Shelf.Recent) add(MenuItem("Déplacer") { startMove(Moving("games", shelf.id)) })
             addAll(imageItems(g.key, if (g.rom != null) "Jaquette" else null))
+            if (g.rom != null) {
+                val mk = Covers.mediaKey(g.key)
+                add(MenuItem("Image du support") { pickers.image("cover:$mk") })
+                if (covers.hasCustom(mk)) add(MenuItem("Retirer : Image du support") { covers.removeCustom(mk) })
+                if (covers.db.ready) add(MenuItem("Corriger le jeu reconnu") {
+                    text = TextDialog("Titre exact du jeu (vide : automatique)", titleFix(g.key) ?: Titles.fromFile(g.fileName)) { t ->
+                        put("fix_" + g.key, t.trim()); covers.recheck(g.key)
+                    }
+                })
+            }
             g.app?.let { a -> add(MenuItem("Ne plus considérer comme un jeu") { toggleGameTag(a) }) }
         })
     }
@@ -1215,7 +1254,7 @@ class LauncherState(
             choice("Affichage des jeux", "games_layout", { gamesLayout }, { gamesLayout = it }, listOf("list" to "Liste", "grid" to "Grille", "carousel" to "Carrousel")),
             choice("Format des jeux", "cover_shape", { coverShape }, { coverShape = it }, listOf(
                 "box" to "Jaquette", "media" to "Support (cartouche, CD, UMD)", "rsquare" to "Carré arrondi", "square" to "Carré", "round" to "Rond",
-            )),
+            )) { if (coverShape == "media" && !covers.db.ready) toast = "Pour les vraies images : Jeux et plateformes > Base des supports" },
             choice("Noms des plateformes et des jeux", "names", { nameStyle }, { nameStyle = it }, listOf("text" to "Texte", "logo" to "Logo (image) si disponible")),
             toggle("Fiche du jeu à côté de la liste", "game_sheet", { gameSheet }, { gameSheet = it }),
             choice("Taille des éléments", "size", { this@LauncherState.size }, { this@LauncherState.size = it }, listOf("s" to "Petite", "m" to "Moyenne", "l" to "Grande")),
@@ -1242,6 +1281,7 @@ class LauncherState(
             SRow.Action("Ajouter ou créer une plateforme", { "${systemIds.size} affichées" }) { addSystemMenu() },
             SRow.Action("Rescanner les jeux et les applis") { rescan() },
             toggle("Télécharger les jaquettes", "download", { download }, { download = it; covers.download = it }),
+            SRow.Action("Base des supports et jaquettes", { dbProgress ?: if (covers.db.ready) "mettre à jour (Wi‑Fi conseillé)" else "télécharger (Wi‑Fi conseillé)" }) { updateMediaDb() },
             SRow.Action("Réessayer les jaquettes manquantes") { covers.retryMissing(); toast = "Nouvelle recherche des jaquettes" },
             SRow.Note("Astuce", "maintenez sur une plateforme, un dossier ou un jeu pour changer l'émulateur, le nom, la couleur et les images."),
         )),

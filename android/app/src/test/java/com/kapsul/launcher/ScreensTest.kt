@@ -3,6 +3,7 @@ package com.kapsul.launcher
 import android.graphics.Bitmap
 import androidx.activity.compose.setContent
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.captureToImage
@@ -41,6 +42,18 @@ class ScreensTest {
         val dir = File("build/screens").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bmp!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+
+    private fun support(w: Int, h: Int, round: Boolean) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+        val c = android.graphics.Canvas(it)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFB0452E.toInt() }
+        if (round) {
+            c.drawCircle(w / 2f, h / 2f, w / 2f, p)
+            p.color = 0xFF222222.toInt(); c.drawCircle(w / 2f, h / 2f, w * .08f, p)
+        } else {
+            c.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), 30f, 30f, p)
+            p.color = 0xFFF0E2B6.toInt(); c.drawRect(w * .12f, h * .2f, w * .88f, h * .8f, p)
+        }
+    }.asImageBitmap()
 
     /** Jeux fictifs : le test n'a pas de vraies ROMs. */
     private fun sampleData() = rule.runOnUiThread {
@@ -86,6 +99,15 @@ class ScreensTest {
         shot("07b-supports-umd")
         rule.runOnUiThread { st.open = Shelf.Sys(st.sys("gba")!!); st.game = 0 }
         shot("07c-supports-cartouches")
+        // Vraies images de supports (dessinées ici) : cartouche détourée, puis UMD avec et sans coque.
+        rule.runOnUiThread { st.covers.images[Covers.mediaKey(st.gamesOf(st.sys("gba")!!)[1].key)] = support(570, 350, round = false) }
+        shot("07d-supports-images-cartouches")
+        rule.runOnUiThread {
+            st.covers.images[Covers.mediaKey(st.gamesOf(st.sys("psp")!!)[0].key)] = support(400, 400, round = true)
+            st.covers.images[Covers.mediaKey(st.gamesOf(st.sys("psp")!!)[2].key)] = support(400, 440, round = false)
+            st.open = Shelf.Sys(st.sys("psp")!!)
+        }
+        shot("07e-supports-images-umd")
         rule.runOnUiThread { st.coverShape = "box"; st.gamesLayout = "list"; st.open = Shelf.Sys(st.sys("psp")!!) }
         press(Act.B, Act.Y)
         rule.runOnUiThread { st.shelfSel = st.shelves().indexOfFirst { it.id == FAV_ID }; st.input(Act.A) }
