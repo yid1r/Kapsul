@@ -206,8 +206,12 @@ class LauncherState(
     var gamesLayout by mutableStateOf(str("games_layout", "list").let { if (it == "covers") "grid" else it })
     /** Jaquettes : box (boîte de la console), media (cartouche, CD, UMD), square, rsquare (carré arrondi), round. */
     var coverShape by mutableStateOf(str("cover_shape", "box").let { if (it == "cd") "round" else it })
-    /** Mouvement des supports 3D : swing (balancement), spin (tour complet), still (immobile). */
-    var motion3d by mutableStateOf(str("motion_3d", "swing"))
+    /** Mouvement du support 3D sélectionné : spin (tour complet), swing (balancement), still (immobile). */
+    var motion3d by mutableStateOf(str("motion_3d_v2", "spin"))
+    /** Au lancement, le support entre dans la console. */
+    var insert3d by mutableStateOf(str("insert_3d", "true") == "true")
+    /** Jeu en cours d'insertion, lancé à la fin de l'animation. */
+    var inserting by mutableStateOf<Game?>(null)
     /** Coins des cartes des consoles : square, rounded, round (rond, donc carré). */
     var cardCorner by mutableStateOf(str("card_corner", "rounded"))
     /** Noms des plateformes et des jeux : « text » ou « logo » (l'image du nom quand il y en a une). */
@@ -811,12 +815,26 @@ class LauncherState(
     }
 
     fun launch(g: Game) {
+        if (inserting != null) return
+        if (insert3d && g.rom != null && model3d(g.sys, g) != null) inserting = g else start(g)
+    }
+
+    /** Fin (ou passage) de l'animation d'insertion : le jeu se lance une seule fois. */
+    fun finishInsert(g: Game) {
+        if (inserting?.key != g.key) return
+        inserting = null
+        start(g)
+    }
+
+    fun insertClick() = sfx.play("confirm", sfxLevel)
+
+    private fun start(g: Game) {
         recent = (listOf(g.key) + recent.filter { it != g.key }).take(30)
         put("recent", recent.joinToString("\n"))
         if (g.app != null) return launchApp(g.app)
         when (val r = Repo.launchRom(ctx, g.sys, g.rom!!, emuChoice(g.sys))) {
             is Repo.Launch.Failed -> toast = r.message
-            Repo.Launch.NeedEmulator -> emulatorMenu(g.sys) { launch(g) }
+            Repo.Launch.NeedEmulator -> emulatorMenu(g.sys) { start(g) }
             Repo.Launch.Ok -> {}
         }
     }
@@ -855,6 +873,7 @@ class LauncherState(
     }
 
     fun goHome() {
+        inserting = null
         settingsOpen = false; menu = null; text = null; open = null; moving = null; colorPick = null; picker = null; crop = null; previewBg = false
         section = Section.HOME; homeSel = 0; blurRequest++
     }
@@ -1270,7 +1289,8 @@ class LauncherState(
             choice("Format des jeux", "cover_shape", { coverShape }, { coverShape = it }, listOf(
                 "box" to "Jaquette", "3d" to "Support en 3D", "media" to "Support (cartouche, CD, UMD)", "rsquare" to "Carré arrondi", "square" to "Carré", "round" to "Rond",
             )) { if (asSupport && !covers.db.ready) toast = "Pour les vraies images : Jeux et plateformes > Base des supports" },
-            choice("Mouvement des supports 3D", "motion_3d", { motion3d }, { motion3d = it }, listOf("swing" to "Balancement", "spin" to "Tour complet", "still" to "Immobile")),
+            choice("Mouvement des supports 3D", "motion_3d_v2", { motion3d }, { motion3d = it }, listOf("spin" to "Tour complet", "swing" to "Balancement", "still" to "Immobile")),
+            choice("Insertion dans la console au lancement", "insert_3d", { insert3d.toString() }, { insert3d = it == "true" }, listOf("true" to "Oui (supports 3D)", "false" to "Non")),
             choice("Noms des plateformes et des jeux", "names", { nameStyle }, { nameStyle = it }, listOf("text" to "Texte", "logo" to "Logo (image) si disponible")),
             toggle("Fiche du jeu à côté de la liste", "game_sheet", { gameSheet }, { gameSheet = it }),
             choice("Taille des éléments", "size", { this@LauncherState.size }, { this@LauncherState.size = it }, listOf("s" to "Petite", "m" to "Moyenne", "l" to "Grande")),
@@ -1417,6 +1437,10 @@ class LauncherState(
     private fun signature() = listOf(section, tab, shelfSel, open?.id, game, homeSel, appSel, setSel, setCat, setInRows, menuSel, menu, settingsOpen, xmbSel.toMap(), home, systemIds, pickSel, picker).hashCode()
 
     fun input(a: Act) {
+        inserting?.let { g ->
+            if (a == Act.A) finishInsert(g) else if (a == Act.B) inserting = null
+            return
+        }
         val before = signature()
         route(a)
         val changed = signature() != before

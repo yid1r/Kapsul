@@ -153,6 +153,7 @@ class MainActivity : ComponentActivity() {
 
     /** Un jeu ou une appli passe devant : on libère l'écran 2 et on coupe la musique. */
     override fun onStop() {
+        state.inserting = null // écran quitté pendant l'insertion : on ne lance rien dans le dos de l'utilisateur
         dual.stop()
         state.music.pause()
         try { widgetHost.stopListening() } catch (_: Exception) {}

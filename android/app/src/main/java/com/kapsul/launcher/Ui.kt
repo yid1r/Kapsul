@@ -380,6 +380,7 @@ fun KapsulApp(st: LauncherState) {
             st.crop?.let { CropOverlay(st, it) }
             st.remapStep?.let { RemapOverlay(st, it) }
             st.text?.let { TextOverlay(st, it) }
+            st.inserting?.let { InsertOverlay(st, it) }
             ToastView(st, Modifier.align(Alignment.BottomCenter))
         }
     }
@@ -811,7 +812,7 @@ private fun HomeScreen(st: LauncherState) {
                 ) {
                     when (it) {
                         is HomeItem.App -> AppIcon(it.app)
-                        is HomeItem.GameItem -> Cover(st, it.game, Modifier.fillMaxHeight())
+                        is HomeItem.GameItem -> Cover(st, it.game, Modifier.fillMaxHeight(), live = i == st.homeSel && !mv)
                         is HomeItem.Action -> Text(it.label, color = Fg.copy(alpha = .85f), fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp))
                         is HomeItem.ShelfItem -> MiniCard(st, it.shelf)
                         is HomeItem.Widget -> WidgetBox(st, it.id, Modifier.fillMaxSize())

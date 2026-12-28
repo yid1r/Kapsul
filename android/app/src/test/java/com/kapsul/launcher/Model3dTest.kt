@@ -41,6 +41,24 @@ class Model3dTest {
     }
 
     @Test
+    fun insertion() {
+        for (id in listOf("gba", "umd", "cd-ps1", "nes", "n64")) {
+            val m = model(id)
+            val hh = Camera3d.onScreen(m.half[1], Camera3d.stageDistance(m.half))
+            assertTrue(id, Insert3d.pose(m, 200f, 0f).y - hh > Insert3d.SLOT) // au départ, au-dessus de la fente
+            val end = Insert3d.pose(m, 200f, Insert3d.end(id))
+            assertEquals(id, !Insert3d.isDisc(id), end.clip)
+            if (id == "umd") assertTrue(end.y + hh < Insert3d.SLOT) // avalé en entier
+            if (id == "gba") assertEquals(Insert3d.SLOT, end.y, .001f)
+            if (id == "cd-ps1") assertEquals(Insert3d.TRAY, end.y, .001f)
+            // De face au moment d'entrer, quel que soit l'angle de départ.
+            if (end.clip) assertEquals(1f, Insert3d.pose(m, 200f, .55f).rotation[0], .001f)
+        }
+        // Un tour complet passe bien par l'arrière.
+        assertTrue(generateSequence(0f) { it + .1f }.take(45).any { Camera3d.rotation(Camera3d.angle("spin", it))[10] < -.9f })
+    }
+
+    @Test
     fun decoupeDeLetiquette() {
         val m = model("gba")
         // Photo de la cartouche entière : on y prend l'étiquette. Jaquette carrée : on prend le centre.

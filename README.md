@@ -6,11 +6,15 @@ Launcher Android pour consoles portables : pensé pour la manette, personnalisab
 - **[Cahier des charges](docs/CAHIER-DES-CHARGES.md)** : la liste des fonctionnalités voulues.
 - **[Prototype interactif](prototype/index.html)** : ouvrir le fichier dans un navigateur. Flèches pour naviguer, Entrée pour valider (maintenir pour modifier), Échap pour revenir, Q / E pour changer de section, O pour les paramètres. Une manette branchée fonctionne aussi.
 
-## Application Android (v0.7)
+## Application Android (v0.8)
 
 Le code est dans `android/` (Kotlin, Jetpack Compose). Pour compiler : installer le SDK Android, puis `cd android && ./gradlew assembleRelease`. L'APK se trouve dans `android/app/build/outputs/apk/release/`. GitHub Actions compile aussi l'APK à chaque modification de `android/` (onglet Actions, artefact `kapsul-apk`).
 
 Captures (générées par `./gradlew testDebugUnitTest`, sans appareil) : [docs/screens](docs/screens).
+
+Nouveautés de la v0.8 :
+- **Le support sur lequel on arrive tourne à 360°**, devant puis derrière (Affichage > Mouvement des supports 3D).
+- **Insertion au lancement** : la cartouche, la carte ou l'UMD entre dans la fente, le disque se couche dans le lecteur et se met à tourner, puis le jeu démarre. Valider encore ou toucher l'écran passe l'animation, retour l'annule. Se coupe dans Affichage > Insertion dans la console au lancement.
 
 Nouveautés de la v0.7 :
 - **Supports en 3D** (Affichage > Format des jeux > Support en 3D) : chaque jeu est montré par le modèle 3D de sa cartouche, de son disque, de sa carte ou de son UMD, avec son image posée sur l'étiquette. Le jeu sélectionné bouge (Affichage > Mouvement des supports 3D : balancement, tour complet ou immobile).

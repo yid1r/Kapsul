@@ -36,6 +36,10 @@ object Stage3d {
     private val handler by lazy { Handler(HandlerThread("supports-3d", Process.THREAD_PRIORITY_DISPLAY).apply { start() }.looper) }
     private val models = HashMap<String, Model3d>()
 
+    /** Angle du dernier support animé, pour enchaîner sur l'insertion sans saut. */
+    @Volatile var lastYaw = Camera3d.REST
+        private set
+
     /** Lit un modèle (à appeler hors du fil principal : les plus gros demandent un instant). */
     fun model(ctx: Context, id: String): Model3d? = synchronized(models) {
         models[id] ?: try {
@@ -46,7 +50,7 @@ object Stage3d {
     }
 
     /** Un support animé à l'écran. */
-    class Live(val model: Model3d, val label: Bitmap, val mode: String) {
+    class Live(val model: Model3d, val label: Bitmap, val mode: String, val from: Float = Camera3d.REST) {
         internal var surface: EGLSurface? = null
         internal var texture = 0
         internal var width = 1
@@ -164,17 +168,23 @@ object Stage3d {
     }
 
     /** [flip] : image retournée, pour que glReadPixels (qui commence par le bas) la donne à l'endroit. */
-    private fun draw(m: Model3d, label: Int, w: Int, h: Int, mode: String, yaw: Float, flip: Boolean) {
+    private fun draw(m: Model3d, label: Int, w: Int, h: Int, mode: String, yaw: Float, flip: Boolean) =
+        draw(m, label, w, h, Pose3d(Camera3d.rotation(yaw), 0f, false), Camera3d.distance(m.half, w.toFloat() / h, mode), flip)
+
+    private fun draw(m: Model3d, label: Int, w: Int, h: Int, pose: Pose3d, d: Float, flip: Boolean) {
         val g = gpu(m); val p = program!!
         val aspect = w.toFloat() / h
-        val rot = Camera3d.rotation(yaw)
-        val d = Camera3d.distance(m.half, aspect, mode)
-        val mvp = Camera3d.projection(rot, d, aspect, Camera3d.radius(m.half))
+        val rot = pose.rotation
+        val mvp = Camera3d.projection(rot, d, aspect, Camera3d.radius(m.half), pose.y)
         if (flip) for (c in 0..3) mvp[c * 4 + 1] = -mvp[c * 4 + 1]
         GLES20.glViewport(0, 0, w, h)
         GLES20.glDepthMask(true)
         GLES20.glClearColor(0f, 0f, 0f, 0f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        if (pose.clip) {
+            val slot = ((1 + Insert3d.SLOT) / 2 * h).toInt()
+            GLES20.glEnable(GLES20.GL_SCISSOR_TEST); GLES20.glScissor(0, slot, w, h - slot)
+        }
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glUseProgram(p.id)
@@ -201,6 +211,7 @@ object Stage3d {
             }
             GLES20.glDrawElements(GLES20.GL_TRIANGLES, part.indices.size, GLES20.GL_UNSIGNED_SHORT, 0)
         }
+        if (pose.clip) GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
     }
 
     private val ATTRS = listOf(Triple(0, 3, 0), Triple(1, 3, 12), Triple(2, 2, 24))
@@ -248,7 +259,13 @@ object Stage3d {
         current(s)
         if (l.texture == 0) l.texture = upload(l.label)
         if (l.start == 0L) l.start = now
-        draw(l.model, l.texture, l.width, l.height, l.mode, Camera3d.angle(l.mode, (now - l.start) / 1e9f), flip = false)
+        val t = (now - l.start) / 1e9f
+        if (l.mode == "insert") draw(l.model, l.texture, l.width, l.height, Insert3d.pose(l.model, l.from, t), Camera3d.stageDistance(l.model.half), flip = false)
+        else {
+            val yaw = Camera3d.angle(l.mode, t)
+            lastYaw = yaw
+            draw(l.model, l.texture, l.width, l.height, l.mode, yaw, flip = false)
+        }
         check(EGL14.eglSwapBuffers(display, s), "eglSwapBuffers")
         l.drawn = true
     }

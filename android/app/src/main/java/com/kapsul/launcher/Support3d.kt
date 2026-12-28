@@ -14,7 +14,35 @@ import android.text.TextPaint
 import android.util.LruCache
 import android.view.TextureView
 import android.view.View
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -34,8 +62,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -138,6 +170,90 @@ internal fun Support3d(st: LauncherState, g: Game, id: String, modifier: Modifie
             key(l) { AndroidView({ LiveView(it, l) { shown = true } }, Modifier.fillMaxSize()) }
         }
     }
+}
+
+/**
+ * Insertion du jeu choisi : le support se présente de face, entre dans la console, puis le jeu se lance.
+ * Toucher l'écran ou valider une deuxième fois passe l'animation ; retour l'annule.
+ */
+@Composable
+internal fun InsertOverlay(st: LauncherState, g: Game) {
+    val ctx = LocalContext.current.applicationContext
+    val haptic = LocalHapticFeedback.current
+    val id = remember(g.key) { Models3d.of(g.sys, g.fileName) }
+    var live by remember(g.key) { mutableStateOf<Stage3d.Live?>(null) }
+    var shown by remember(g.key) { mutableStateOf(false) }
+    var landed by remember(g.key) { mutableStateOf(false) }
+    val veil = remember(g.key) { Animatable(0f) }
+    val dark = remember(g.key) { Animatable(0f) }
+    LaunchedEffect(g.key) {
+        launch { veil.animateTo(1f, tween(220)) }
+        val from = Stage3d.lastYaw
+        val key = Covers.mediaKey(g.key)
+        val media = st.covers.images[key]
+        val art = (media ?: st.covers.images[g.key])?.asAndroidBitmap()
+        val m = id?.let { withContext(Dispatchers.IO) { Stage3d.model(ctx, it) } }
+        if (m != null) {
+            val label = withContext(Dispatchers.Default) { LabelArt.make(m, art, media != null && !st.covers.hasCustom(key), g.title) }
+            live = Stage3d.Live(m, label, "insert", from)
+            // Si la surface 3D ne s'affiche pas, le jeu se lance quand même.
+            if (withTimeoutOrNull(1500) { snapshotFlow { shown }.first { it } } != null) {
+                delay((Insert3d.LANDED * 1000).toLong())
+                landed = true
+                st.insertClick()
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                delay(((Insert3d.end(m.id) - Insert3d.LANDED) * 1000).toLong() - 260)
+                dark.animateTo(1f, tween(260))
+            }
+        }
+        st.finishInsert(g)
+    }
+    val tint = Color(g.sys.color)
+    val light by animateFloatAsState(if (landed) 1f else 0f, tween(180), label = "voyant")
+    BoxWithConstraints(
+        Modifier.fillMaxSize().alpha(veil.value).background(Color(0xF20A0C11)).pointerInput(g.key) { detectTapGestures { st.finishInsert(g) } },
+        contentAlignment = Alignment.Center,
+    ) {
+        val side = minOf(maxWidth, maxHeight)
+        Box(Modifier.size(side)) {
+            live?.let { l ->
+                Canvas(Modifier.fillMaxSize()) { console(l.model, tint, light) }
+                key(l) { AndroidView({ LiveView(it, l) { shown = true } }, Modifier.fillMaxSize()) }
+            }
+        }
+        Text(g.title, color = Fg, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp))
+        Box(Modifier.fillMaxSize().alpha(dark.value).background(Color.Black))
+    }
+}
+
+/** La console, volontairement neutre : une façade avec une fente (cartouches, cartes, UMD) ou un lecteur (disques). */
+private fun DrawScope.console(m: Model3d, tint: Color, light: Float) {
+    val s = size.width
+    val d = Camera3d.stageDistance(m.half)
+    val half = Camera3d.onScreen(m.half[0], d) / 2 * s
+    val cx = s / 2
+    val disc = Insert3d.isDisc(m.id)
+    val y = (1 - (if (disc) Insert3d.TRAY else Insert3d.SLOT)) / 2 * s
+    val top = y - s * if (disc) .10f else .045f
+    val w = half + s * .11f
+    val h = s * if (disc) .235f else .19f
+    val r = CornerRadius(s * .035f)
+    drawRoundRect(tint.copy(alpha = .10f + .25f * light), Offset(cx - w - s * .012f, top - s * .012f), Size(2 * w + s * .024f, h + s * .024f), CornerRadius(s * .045f))
+    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF3A3F4A), Color(0xFF1C1F26)), top, top + h), Offset(cx - w, top), Size(2 * w, h), r)
+    drawRoundRect(Color(0x33FFFFFF), Offset(cx - w, top), Size(2 * w, h), r, style = Stroke(s * .002f))
+    if (disc) {
+        val ry = half * cos(Math.toRadians(-Insert3d.FLAT.toDouble())).toFloat()
+        drawOval(Color(0xFF0B0D11), Offset(cx - half * 1.07f, y - ry * 1.12f), Size(half * 2.14f, ry * 2.24f))
+        drawOval(tint.copy(alpha = .25f + .6f * light), Offset(cx - half * 1.07f, y - ry * 1.12f), Size(half * 2.14f, ry * 2.24f), style = Stroke(s * .004f))
+    } else {
+        val slit = s * .022f
+        drawRoundRect(Color(0xFF050609), Offset(cx - half * 1.05f, y - slit * .6f), Size(half * 2.1f, slit), CornerRadius(slit / 2))
+        drawRoundRect(Color(0x26FFFFFF), Offset(cx - half * 1.05f, y - slit * .6f), Size(half * 2.1f, slit), CornerRadius(slit / 2), style = Stroke(s * .002f))
+    }
+    // Voyant : s'allume quand le support est en place.
+    val led = Offset(cx + w - s * .045f, top + h - s * .035f)
+    drawCircle(tint.copy(alpha = .35f * light), s * .022f, led)
+    drawCircle(lerp(Color(0xFF4A505C), tint, light), s * .008f, led)
 }
 
 /** Surface transparente où tourne un support. S'arrête dès que l'écran n'est plus visible (jeu lancé, veille). */

@@ -76,6 +76,20 @@ class Stage3dTest {
             assertFalse("le support ne bouge pas", first.sameAs(frame()))
             // Changer de jeu plusieurs fois, puis revenir au format image : tout doit se fermer proprement.
             for (n in listOf(0, 2, 1)) { sc.onActivity { Kapsul.state!!.game = n }; Thread.sleep(600) }
+            // Lancement : le support s'insère (deux surfaces à l'écran), puis Kapsul tente d'ouvrir le jeu une seule fois.
+            sc.onActivity { val st = Kapsul.state!!; st.input(Act.A) }
+            var most = 0; var done = false
+            for (n in 0 until 100) {
+                Thread.sleep(100)
+                sc.onActivity { a -> most = maxOf(most, textures(a.window.decorView).size); done = Kapsul.state!!.inserting == null }
+                if (done) break
+            }
+            assertTrue("insertion non affichée ($most)", most >= 2)
+            assertTrue("insertion sans fin", done)
+            sc.onActivity { val st = Kapsul.state!!; assertTrue("le jeu n'a pas été lancé", st.menu != null || st.toast != null || st.recent.isNotEmpty()); st.menu = null }
+            // Retour pendant l'insertion : rien ne se lance.
+            sc.onActivity { val st = Kapsul.state!!; st.launch(st.gamesOf(st.sys("gba")!!)[0]); assertNotNull(st.inserting); st.input(Act.B); assertEquals(null, st.inserting) }
+            Thread.sleep(400)
             sc.onActivity { Kapsul.state!!.coverShape = "box" }
             Thread.sleep(800)
             sc.onActivity { a -> assertTrue(textures(a.window.decorView).isEmpty()) }

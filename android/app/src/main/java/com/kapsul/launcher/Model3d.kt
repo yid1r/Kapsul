@@ -115,14 +115,15 @@ object Camera3d {
 
     /** Angle à l'instant [t] (secondes). Part toujours de la position de repos. */
     fun angle(mode: String, t: Float): Float = when (mode) {
-        "spin" -> REST + t * 50f
+        // Tour complet, devant puis derrière, en 4 secondes. Démarre en douceur.
+        "spin" -> REST + 90f * (if (t < .6f) t * t / 1.2f else t - .3f)
         "swing" -> REST * cos(t * 1.1f)
         else -> REST
     }
 
     /** Rotation de l'objet : autour de la verticale, puis légère plongée. */
-    fun rotation(yaw: Float): FloatArray {
-        val a = yaw * PI.toFloat() / 180f; val b = TILT * PI.toFloat() / 180f
+    fun rotation(yaw: Float, pitch: Float = TILT): FloatArray {
+        val a = yaw * PI.toFloat() / 180f; val b = pitch * PI.toFloat() / 180f
         val ca = cos(a); val sa = sin(a); val cb = cos(b); val sb = sin(b)
         return floatArrayOf(ca, sa * sb, -sa * cb, 0f, 0f, cb, sb, 0f, sa, -ca * sb, ca * cb, 0f, 0f, 0f, 0f, 1f)
     }
@@ -142,8 +143,8 @@ object Camera3d {
         return d
     }
 
-    /** Projection × recul de la caméra × rotation. */
-    fun projection(rot: FloatArray, distance: Float, aspect: Float, radius: Float): FloatArray {
+    /** Projection × recul de la caméra × rotation. [y] : décalage vertical à l'écran (-1 en bas, 1 en haut). */
+    fun projection(rot: FloatArray, distance: Float, aspect: Float, radius: Float, y: Float = 0f): FloatArray {
         val near = max(distance - radius * 1.5f, distance * .05f); val far = distance + radius * 1.5f
         val sx = 1 / (TAN * aspect); val sy = 1 / TAN
         val a = (far + near) / (near - far); val b = 2 * far * near / (near - far)
@@ -153,10 +154,67 @@ object Camera3d {
             m[c * 4] = sx * rot[c * 4]; m[c * 4 + 1] = sy * rot[c * 4 + 1]
             m[c * 4 + 2] = a * z + (if (c == 3) b else 0f); m[c * 4 + 3] = -z
         }
+        m[13] += y * distance
         return m
     }
 
+    /** Tourne d'abord l'objet sur lui-même dans son plan (un disque qui tourne), de [angle] degrés. */
+    fun rolled(rot: FloatArray, angle: Float): FloatArray {
+        val a = angle * PI.toFloat() / 180f; val c = cos(a); val s = sin(a)
+        return rot.copyOf().also { for (k in 0..2) { it[k] = rot[k] * c + rot[4 + k] * s; it[4 + k] = rot[4 + k] * c - rot[k] * s } }
+    }
+
+    /** Recul pour que l'objet occupe au plus ces parts de la demi-hauteur et de la demi-largeur d'un cadre carré. */
+    fun stageDistance(half: FloatArray) = max(half[1] / (.40f * TAN), half[0] / (.52f * TAN))
+
+    /** Demi-taille à l'écran (1 = demi-cadre) d'une longueur [size] vue à [distance]. */
+    fun onScreen(size: Float, distance: Float) = size / (TAN * distance)
+
     fun radius(half: FloatArray) = kotlin.math.sqrt(half[0] * half[0] + half[1] * half[1] + half[2] * half[2])
+}
+
+/** Le support au cours de son insertion dans la console, dans un cadre carré. [clip] : ce qui dépasse sous la fente est caché. */
+class Pose3d(val rotation: FloatArray, val y: Float, val clip: Boolean)
+
+/** Animation d'insertion : une cartouche descend dans sa fente, un disque se couche dans son lecteur et se met à tourner. */
+object Insert3d {
+    /** Hauteur de la fente et du lecteur dans le cadre (-1 en bas, 1 en haut). */
+    const val SLOT = -.24f
+    const val TRAY = -.32f
+    /** Inclinaison du disque couché. */
+    const val FLAT = -72f
+    /** Moment où le support est en place, puis où le jeu se lance (secondes). */
+    const val LANDED = 1.0f
+    private const val TOP = .34f
+    /** Supports qui disparaissent entièrement dans la console. Les autres dépassent de moitié. */
+    private val SWALLOWED = setOf("umd", "ds", "3ds", "switch", "switch-2", "ps-vita", "mmc-ngage", "disquette-3-5", "disquette-5-25", "n64dd", "famicom-disk", "cassette")
+    private val DISCS = listOf("cd-", "dvd", "gd-rom", "mini-dvd", "blu-ray", "disque-")
+
+    fun isDisc(id: String) = DISCS.any { id.startsWith(it) }
+    fun end(id: String) = if (isDisc(id)) 2.0f else 1.5f
+
+    private fun smooth(t: Float, from: Float, to: Float): Float { val x = ((t - from) / (to - from)).coerceIn(0f, 1f); return x * x * (3 - 2 * x) }
+    private fun mix(a: Float, b: Float, x: Float) = a + (b - a) * x
+
+    /** [from] : angle du support au moment où le jeu est choisi ; il revient de face par le plus court chemin. */
+    fun pose(m: Model3d, from: Float, t: Float): Pose3d {
+        val start = ((from % 360f) + 540f) % 360f - 180f
+        val yaw = mix(start, 0f, smooth(t, 0f, .45f))
+        val fall = ((t - .55f) / (LANDED - .55f)).coerceIn(0f, 1f).let { it * it }
+        if (isDisc(m.id)) {
+            val r = Camera3d.rotation(yaw, mix(Camera3d.TILT, FLAT, smooth(t, .15f, .7f)))
+            val turn = (t - .5f).coerceAtLeast(0f)
+            return Pose3d(Camera3d.rolled(r, -520f * turn * turn), mix(TOP, TRAY, fall), false)
+        }
+        val hh = Camera3d.onScreen(m.half[1], Camera3d.stageDistance(m.half))
+        val sink = if (m.id in SWALLOWED) 1.08f else .5f
+        // Petit rebond : la cartouche s'enfonce un peu trop, puis revient.
+        val click = if (t > LANDED) -.03f * (1 - smooth(t, LANDED, LANDED + .16f)) else 0f
+        val r = Camera3d.rotation(yaw, mix(Camera3d.TILT, 2f, smooth(t, 0f, .45f)))
+        // Une disquette 3,5 pouces entre par son volet, placé en haut du modèle.
+        val roll = if (m.id == "disquette-3-5") 180f * smooth(t, 0f, .5f) else 0f
+        return Pose3d(Camera3d.rolled(r, roll), mix(TOP, SLOT + (1 - 2 * sink) * hh, fall) + click, true)
+    }
 }
 
 /** Quel modèle pour quel jeu. */
