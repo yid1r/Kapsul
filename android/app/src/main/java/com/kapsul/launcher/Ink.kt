@@ -364,9 +364,10 @@ private fun Modifier.glass(shape: Shape, shadow: Dp): Modifier = drawWithCache {
     val w = size.width; val h = size.height
     // Les grands panneaux n'ont qu'une bande de reflet en haut, pour garder le texte lisible.
     val band = min(h * .5f, 62.dp.toPx())
-    val strong = if (shadow >= 5.dp && shadow < 7.dp) .50f else .34f
+    val panel = shadow >= 7.dp
+    val strong = if (panel) .10f else if (shadow >= 5.dp) .50f else .34f
     val shine = Path().apply { moveTo(0f, 0f); lineTo(w, 0f); lineTo(w, band * .82f); quadraticTo(w / 2, band * 1.16f, 0f, band * .82f); close() }
-    val top = Brush.verticalGradient(listOf(Color.White.copy(alpha = strong + .25f), Color.White.copy(alpha = strong * .35f)), 0f, band)
+    val top = Brush.verticalGradient(listOf(Color.White.copy(alpha = if (panel) strong else strong + .25f), Color.White.copy(alpha = strong * .35f)), 0f, band)
     val glow = Brush.radialGradient(listOf(Color.White.copy(alpha = .38f), Color.Transparent), Offset(w / 2, h * 1.05f), max(w * .55f, 1f))
     val sh = max(shadow.toPx(), 2.dp.toPx())
     onDrawWithContent {
@@ -385,7 +386,7 @@ private fun Modifier.glass(shape: Shape, shadow: Dp): Modifier = drawWithCache {
 internal fun DrawScope.glossFrame(shape: Shape, size: Size, color: Color, fill: Color, stroke: Float, dir: LayoutDirection) {
     val o = shape.createOutline(size, dir, this)
     val solid = fill.alpha == 1f || stroke == 0f
-    val c = if (stroke == 0f) color else if (solid) fill else color
+    val c = if (solid) fill else color
     val u = 1.dp.toPx()
     for (i in 1..4) drawOutline(o, c.copy(alpha = .16f), style = Stroke((if (solid) 4 else 6) * u * i))
     if (solid) {

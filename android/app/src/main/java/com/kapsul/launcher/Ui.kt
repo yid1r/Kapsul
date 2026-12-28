@@ -162,7 +162,7 @@ internal fun <T> motion(): AnimationSpec<T> = spring(dampingRatio = .92f, stiffn
 
 internal fun <T> ease(ms: Int = 420): AnimationSpec<T> = tween(ms, easing = EaseOut)
 
-internal fun Modifier.ring(on: Boolean, color: Color, shape: Shape, w: Dp = 3.dp) = if (!on) this else if (Theme.ink) border(w + 1.5.dp, color, shape).border(w + 3.5.dp, Ink, shape) else if (Theme.aero) border(1.2.dp, Color.White, shape).border(w + 1.5.dp, color, shape) else border(w, color, shape)
+internal fun Modifier.ring(on: Boolean, color: Color, shape: Shape, w: Dp = 3.dp) = if (!on) this else if (Theme.ink) border(w + 1.5.dp, color, shape).border(w + 3.5.dp, Ink, shape) else if (Theme.aero) border(1.5.dp, Color.White, shape).border(w + 3.dp, color, shape) else border(w, color, shape)
 
 // ===================================================================================
 // Cadre de sélection qui glisse d'un élément à l'autre
