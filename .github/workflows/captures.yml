@@ -10,6 +10,7 @@ permissions:
 jobs:
   captures:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -17,6 +18,12 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Images Android de Robolectric (gardées d'une compilation à l'autre)
+        id: robolectric
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/robolectric
+          key: robolectric-12.1-15-i7
       - name: Captures
         working-directory: android
         env:
@@ -25,7 +32,7 @@ jobs:
           mkdir -p "$ROBOLECTRIC_DEPS_DIR"
           J=android-all-instrumented
           for V in 12.1-robolectric-8229987-i7 15-robolectric-12650502-i7; do
-            curl -fsSL --retry 5 -o "$ROBOLECTRIC_DEPS_DIR/$J-$V.jar" "https://repo1.maven.org/maven2/org/robolectric/$J/$V/$J-$V.jar"
+            [ -s "$ROBOLECTRIC_DEPS_DIR/$J-$V.jar" ] || curl -fsSL --retry 4 --retry-delay 20 --retry-max-time 180 --max-time 240 -o "$ROBOLECTRIC_DEPS_DIR/$J-$V.jar" "https://repo1.maven.org/maven2/org/robolectric/$J/$V/$J-$V.jar"
           done
           ./gradlew --no-daemon testDebugUnitTest
       - name: Mise à jour de docs/screens
