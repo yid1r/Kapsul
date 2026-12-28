@@ -69,10 +69,10 @@ object Stage3d {
         val shift = GLES20.glGetUniformLocation(id, "uShift"); val toon = GLES20.glGetUniformLocation(id, "uToon"); val flat = GLES20.glGetUniformLocation(id, "uFlat")
     }
 
-    private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
-    private var context: EGLContext = EGL14.EGL_NO_CONTEXT
+    private var display: EGLDisplay? = EGL14.EGL_NO_DISPLAY
+    private var context: EGLContext? = EGL14.EGL_NO_CONTEXT
     private var config: EGLConfig? = null
-    private var idle: EGLSurface = EGL14.EGL_NO_SURFACE
+    private var idle: EGLSurface? = EGL14.EGL_NO_SURFACE
     private var program: Program? = null
     private val gpu = HashMap<String, Gpu>()
     private val lives = LinkedHashSet<Live>()
@@ -107,7 +107,7 @@ object Stage3d {
     private fun pbuffer(w: Int, h: Int): EGLSurface = EGL14.eglCreatePbufferSurface(display, config, intArrayOf(EGL14.EGL_WIDTH, w, EGL14.EGL_HEIGHT, h, EGL14.EGL_NONE), 0)
         .also { check(it != null && it != EGL14.EGL_NO_SURFACE, "eglCreatePbufferSurface") }
 
-    private fun current(s: EGLSurface) = check(EGL14.eglMakeCurrent(display, s, s, context), "eglMakeCurrent")
+    private fun current(s: EGLSurface?) = check(EGL14.eglMakeCurrent(display, s, s, context), "eglMakeCurrent")
 
     private fun link(): Int {
         fun shader(type: Int, src: String): Int {
