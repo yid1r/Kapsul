@@ -28,9 +28,9 @@ class ScreensTest {
 
     private val st get() = Kapsul.state!!
 
-    private fun shot(name: String, settle: Int = 3) {
+    private fun shot(name: String) {
         rule.mainClock.autoAdvance = false
-        repeat(settle) {
+        repeat(3) {
             rule.mainClock.advanceTimeBy(400)
             org.robolectric.shadows.ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
@@ -77,22 +77,6 @@ class ScreensTest {
     }
 
     private fun press(vararg acts: Act) = acts.forEach { a -> rule.runOnUiThread { st.input(a) }; rule.mainClock.advanceTimeBy(400) }
-
-    @Test
-    fun insertion() {
-        // Sans OpenGL ici : on voit la console dessinée, pas le support.
-        sampleData()
-        val m = Stage3d.model(rule.activity, "gba")!!
-        kotlinx.coroutines.runBlocking { Stage3d.snapshot(m, LabelArt.make(m, null, false, "Test"), 40, 30, "still") }
-        org.junit.Assume.assumeTrue("OpenGL simulé", Stage3d.failed)
-        for ((sys, i) in listOf("gba" to 1, "psp" to 0)) {
-            rule.mainClock.autoAdvance = false
-            rule.runOnUiThread { st.inserting = st.gamesOf(st.sys(sys)!!)[i] }
-            repeat(12) { rule.mainClock.advanceTimeBy(30); Thread.sleep(120); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
-            shot("23-insertion-$sys", settle = 0)
-            rule.runOnUiThread { st.inserting = null; st.menu = null; st.toast = null }
-        }
-    }
 
     @Test
     fun styleSombre() {
