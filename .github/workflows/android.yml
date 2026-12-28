@@ -29,8 +29,10 @@ jobs:
           ROBOLECTRIC_DEPS_DIR: ${{ runner.temp }}/robolectric
         run: |
           mkdir -p "$ROBOLECTRIC_DEPS_DIR"
-          J=android-all-instrumented; V=12.1-robolectric-8229987-i7
-          curl -fsSL --retry 5 -o "$ROBOLECTRIC_DEPS_DIR/$J-$V.jar" "https://repo1.maven.org/maven2/org/robolectric/$J/$V/$J-$V.jar"
+          J=android-all-instrumented
+          for V in 12.1-robolectric-8229987-i7 15-robolectric-12650502-i7; do
+            curl -fsSL --retry 5 -o "$ROBOLECTRIC_DEPS_DIR/$J-$V.jar" "https://repo1.maven.org/maven2/org/robolectric/$J/$V/$J-$V.jar"
+          done
           ./gradlew --no-daemon testDebugUnitTest || { grep -h -A12 "<failure" app/build/test-results/testDebugUnitTest/*.xml | cut -c1-300 | head -60; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
