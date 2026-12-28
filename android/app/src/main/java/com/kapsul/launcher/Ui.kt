@@ -629,8 +629,9 @@ internal fun coverShapeOf(st: LauncherState, sys: GameSystem? = null): Shape = w
     st.coverRound(sys) -> CircleShape
     st.coverShape == "square" -> RoundedCornerShape(2.dp)
     st.coverShape == "rsquare" -> RoundedCornerShape(16)
-    st.coverShape == "media" && mediaOf(sys?.id) == Media.UMD -> RoundedCornerShape(topStartPercent = 45, topEndPercent = 45, bottomStartPercent = 10, bottomEndPercent = 10)
-    st.coverShape == "media" -> RoundedCornerShape(topStartPercent = 6, topEndPercent = 6, bottomStartPercent = 12, bottomEndPercent = 12)
+    st.model3d(sys) != null -> RoundedCornerShape(12.dp)
+    st.asSupport && mediaOf(sys?.id) == Media.UMD -> RoundedCornerShape(topStartPercent = 45, topEndPercent = 45, bottomStartPercent = 10, bottomEndPercent = 10)
+    st.asSupport -> RoundedCornerShape(topStartPercent = 6, topEndPercent = 6, bottomStartPercent = 12, bottomEndPercent = 12)
     else -> RoundedCornerShape(6.dp)
 }
 
@@ -644,13 +645,14 @@ private fun shellColor(sys: GameSystem): Color = when (sys.id) {
 
 /** Jaquette d'un jeu : image trouvée ou téléchargée, icône pour un jeu Android, sinon boîte générée. */
 @Composable
-fun Cover(st: LauncherState, g: Game, modifier: Modifier = Modifier, selected: Boolean = false) {
+fun Cover(st: LauncherState, g: Game, modifier: Modifier = Modifier, selected: Boolean = false, live: Boolean = selected) {
     val lk = LocalLook.current
     val img = st.covers.images[g.key]
     LaunchedEffect(g.key, st.covers.version) { st.covers.request(g) }
     val shape = coverShapeOf(st, g.sys)
     val round = st.coverRound(g.sys)
-    val media = if (st.coverShape == "media") mediaOf(g.sys.id) else null
+    st.model3d(g.sys, g)?.let { return Support3d(st, g, it, modifier.aspectRatio(st.coverRatio(g)).ring(selected, lk.accent, shape), live) }
+    val media = if (st.asSupport) mediaOf(g.sys.id) else null
     val shell = media == Media.CART || media == Media.UMD
     if (media != null && g.rom != null) {
         LaunchedEffect(g.key, st.covers.version) { st.covers.requestMedia(g) }
@@ -708,19 +710,10 @@ fun Cover(st: LauncherState, g: Game, modifier: Modifier = Modifier, selected: B
     }
 }
 
-/** Le disque seul : les quatre coins de l'image sont vides. Un UMD dans sa coque a des coins pleins en bas. */
-private fun isBareDisc(img: ImageBitmap): Boolean {
-    val b = img.asAndroidBitmap()
-    if (!b.hasAlpha() || abs(b.width - b.height) > b.width * .06f) return false
-    val dx = (b.width * .08f).toInt(); val dy = (b.height * .08f).toInt()
-    return listOf(dx to dy, b.width - 1 - dx to dy, dx to b.height - 1 - dy, b.width - 1 - dx to b.height - 1 - dy)
-        .all { (x, y) -> b.getPixel(x, y) ushr 24 < 40 }
-}
-
 /** Le support du jeu tel qu'il est : l'image montre déjà la cartouche, le disque ou l'UMD. */
 @Composable
 private fun SupportImage(img: ImageBitmap, g: Game, media: Media, modifier: Modifier, shape: Shape) {
-    val bare = remember(img) { media == Media.UMD && isBareDisc(img) }
+    val bare = remember(img) { media == Media.UMD && LabelArt.isBareDisc(img.asAndroidBitmap()) }
     Box(modifier, contentAlignment = Alignment.Center) {
         when {
             // Image du disque sans sa coque : on dessine la coque de l'UMD autour.
@@ -1148,7 +1141,7 @@ private fun GamesScreen(st: LauncherState) {
                         items(slots, key = ::keyOf) { i ->
                             val on = i == sel
                             Column(Modifier.combinedClickable(onClick = { st.touch(i) }, onLongClick = { st.longTouch(i) }), horizontalAlignment = Alignment.CenterHorizontally) {
-                                if (plusAt(i)) AddSlot(st, shelfSys) else Cover(st, games[i], Modifier.fillMaxWidth())
+                                if (plusAt(i)) AddSlot(st, shelfSys) else Cover(st, games[i], Modifier.fillMaxWidth(), live = on && !mv)
                                 Text(
                                     if (plusAt(i)) "" else games[i].title, color = if (on) Fg else Mute, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),
@@ -1248,13 +1241,13 @@ internal fun GameSheet(st: LauncherState, g: Game, compact: Boolean) {
     }
     if (compact) {
         Column {
-            Cover(st, g, Modifier.width(170.dp * lk.k))
+            Cover(st, g, Modifier.width(170.dp * lk.k), live = true)
             Spacer(Modifier.height(16.dp))
             info()
         }
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-            Cover(st, g, Modifier.fillMaxHeight().widthIn(max = 260.dp))
+            Cover(st, g, Modifier.fillMaxHeight().widthIn(max = 260.dp), live = true)
             info()
         }
     }

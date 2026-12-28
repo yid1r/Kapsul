@@ -206,6 +206,8 @@ class LauncherState(
     var gamesLayout by mutableStateOf(str("games_layout", "list").let { if (it == "covers") "grid" else it })
     /** Jaquettes : box (boîte de la console), media (cartouche, CD, UMD), square, rsquare (carré arrondi), round. */
     var coverShape by mutableStateOf(str("cover_shape", "box").let { if (it == "cd") "round" else it })
+    /** Mouvement des supports 3D : swing (balancement), spin (tour complet), still (immobile). */
+    var motion3d by mutableStateOf(str("motion_3d", "swing"))
     /** Coins des cartes des consoles : square, rounded, round (rond, donc carré). */
     var cardCorner by mutableStateOf(str("card_corner", "rounded"))
     /** Noms des plateformes et des jeux : « text » ou « logo » (l'image du nom quand il y en a une). */
@@ -338,6 +340,7 @@ class LauncherState(
     fun load() {
         loadedAt = System.currentTimeMillis()
         covers.titleFix = ::titleFix
+        runCatching { Models3d.loadNames(ctx.assets.open("supports/formats.json").use { it.readBytes().decodeToString() }) }
         covers.download = download
         scope.launch {
             val list = withContext(Dispatchers.IO) { Repo.loadApps(ctx) }
@@ -994,13 +997,19 @@ class LauncherState(
         // Boîte : le format exact de l'image quand elle est là (le cadre colle à l'image), sinon celui de la console.
         "box" -> g?.let { covers.images[it.key] }?.let { (it.width.toFloat() / it.height).coerceIn(.45f, 1.8f) } ?: boxRatio(sys?.id)
         // Cartouche : le format exact de l'image du support quand elle est là.
-        "media" -> g?.takeIf { mediaOf(it.sys.id) == Media.CART }?.let { covers.images[Covers.mediaKey(it.key)] }
+        "media", "3d" -> model3d(sys, g)?.let { Models3d.ratio(it) } ?: g?.takeIf { mediaOf(it.sys.id) == Media.CART }?.let { covers.images[Covers.mediaKey(it.key)] }
             ?.let { (it.width.toFloat() / it.height).coerceIn(.6f, 1.8f) } ?: mediaRatio(sys?.id)
         else -> 1f
     }
 
     /** Le cadre de la jaquette est rond (CD ou format rond). */
-    fun coverRound(sys: GameSystem?) = coverShape == "round" || (coverShape == "media" && mediaOf(sys?.id) == Media.DISC)
+    fun coverRound(sys: GameSystem?) = coverShape == "round" || (asSupport && model3d(sys) == null && mediaOf(sys?.id) == Media.DISC)
+
+    /** Jeux montrés par leur support, en image ou en 3D. */
+    val asSupport get() = coverShape == "media" || coverShape == "3d"
+
+    /** Modèle 3D à montrer pour ce jeu, ou null (autre format, pas de modèle, ou appareil sans OpenGL). */
+    fun model3d(sys: GameSystem?, g: Game? = null): String? = if (coverShape == "3d" && !Stage3d.failed) Models3d.of(sys, g?.fileName) else null
 
     /** Les fonds sont toujours cadrés pour l'écran tenu à l'horizontale ; à la verticale, ils sont rognés sur les côtés. */
     fun bgRatio() = if (screenRatio >= 1f) screenRatio else 1f / screenRatio
@@ -1022,6 +1031,12 @@ class LauncherState(
                     }
                     key.startsWith("bg:") -> crop = CropJob(uri, key, bgRatio(), "Fond d'écran (cadré pour l'écran à l'horizontale)")
                     key.startsWith("btn:") -> crop = CropJob(uri, key, 1f, "Icône du bouton ${key.removePrefix("btn:").uppercase()}", round = true)
+                    key.startsWith("media:") && model3d(sys(key.removePrefix("media:").substringBefore('|'))) != null -> scope.launch {
+                        // En 3D, on choisit l'image de l'étiquette : le cadre a sa forme.
+                        val s = sys(key.removePrefix("media:").substringBefore('|'))
+                        val m = withContext(Dispatchers.IO) { Stage3d.model(ctx, model3d(s)!!) } ?: return@launch
+                        crop = CropJob(uri, key, m.labelAspect, "Image de l'étiquette", round = m.texture != null)
+                    }
                     key.startsWith("media:") -> sys(key.removePrefix("media:").substringBefore('|')).let { s ->
                         crop = CropJob(uri, key, mediaRatio(s?.id), "Image du support", round = mediaOf(s?.id) == Media.DISC)
                     }
@@ -1253,8 +1268,9 @@ class LauncherState(
             choice("Style des consoles", "card_style", { cardStyle }, { cardStyle = it }, listOf("color" to "Couleur", "sober" to "Sobre", "outline" to "Contour")),
             choice("Affichage des jeux", "games_layout", { gamesLayout }, { gamesLayout = it }, listOf("list" to "Liste", "grid" to "Grille", "carousel" to "Carrousel")),
             choice("Format des jeux", "cover_shape", { coverShape }, { coverShape = it }, listOf(
-                "box" to "Jaquette", "media" to "Support (cartouche, CD, UMD)", "rsquare" to "Carré arrondi", "square" to "Carré", "round" to "Rond",
-            )) { if (coverShape == "media" && !covers.db.ready) toast = "Pour les vraies images : Jeux et plateformes > Base des supports" },
+                "box" to "Jaquette", "3d" to "Support en 3D", "media" to "Support (cartouche, CD, UMD)", "rsquare" to "Carré arrondi", "square" to "Carré", "round" to "Rond",
+            )) { if (asSupport && !covers.db.ready) toast = "Pour les vraies images : Jeux et plateformes > Base des supports" },
+            choice("Mouvement des supports 3D", "motion_3d", { motion3d }, { motion3d = it }, listOf("swing" to "Balancement", "spin" to "Tour complet", "still" to "Immobile")),
             choice("Noms des plateformes et des jeux", "names", { nameStyle }, { nameStyle = it }, listOf("text" to "Texte", "logo" to "Logo (image) si disponible")),
             toggle("Fiche du jeu à côté de la liste", "game_sheet", { gameSheet }, { gameSheet = it }),
             choice("Taille des éléments", "size", { this@LauncherState.size }, { this@LauncherState.size = it }, listOf("s" to "Petite", "m" to "Moyenne", "l" to "Grande")),
