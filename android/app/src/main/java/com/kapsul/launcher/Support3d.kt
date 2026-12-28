@@ -215,10 +215,11 @@ internal fun InsertOverlay(st: LauncherState, g: Game) {
     val accent = LocalLook.current.accent
     val light by animateFloatAsState(if (landed) 1f else 0f, tween(180), label = "voyant")
     BoxWithConstraints(
-        Modifier.fillMaxSize().alpha(veil.value).background(if (Theme.ink) mix(Color(g.sys.color), Color.White, .80f) else Color(0xF20A0C11)).pointerInput(g.key) { detectTapGestures { st.finishInsert(g) } },
+        Modifier.fillMaxSize().alpha(veil.value).background(if (Theme.light) mix(Color(g.sys.color), Color.White, .80f) else Color(0xF20A0C11)).pointerInput(g.key) { detectTapGestures { st.finishInsert(g) } },
         contentAlignment = Alignment.Center,
     ) {
         val side = minOf(maxWidth, maxHeight)
+        if (Theme.aero) Canvas(Modifier.fillMaxSize()) { sky(tint) }
         if (Theme.ink) Canvas(Modifier.fillMaxSize()) { if (Theme.punk) comic(tint, accent) else halftone(mix(tint, Color.White, .56f)) }
         Box(Modifier.size(side)) {
             live?.let { l ->
@@ -252,7 +253,13 @@ private fun DrawScope.console(m: Model3d, tint: Color, light: Float) {
     val r = CornerRadius(s * .035f)
     val body = Offset(cx - w, top); val box = Size(2 * w, h)
     val pen = Stroke(s * .008f)
-    if (Theme.ink) {
+    if (Theme.aero) {
+        // Façade laquée blanche, reflet net en haut.
+        for (i in 4 downTo 1) drawRoundRect(Ink.copy(alpha = .06f), body + Offset(-s * .003f * i, s * .004f * i), Size(box.width + s * .006f * i, box.height + s * .004f * i), CornerRadius(s * (.035f + .003f * i)))
+        drawRoundRect(tint.copy(alpha = .55f * light), body - Offset(s * .008f, s * .008f), Size(box.width + s * .016f, box.height + s * .016f), CornerRadius(s * .043f))
+        drawRoundRect(Brush.verticalGradient(0f to Color.White, .5f to Color(0xFFEAF3F9), .51f to Color(0xFFCBDDE9), 1f to Color(0xFFF2F9FD), startY = top, endY = top + h), body, box, r)
+        drawRoundRect(Color(0xFF9FBBCD), body, box, r, style = Stroke(s * .002f))
+    } else if (Theme.ink) {
         drawRoundRect(Ink, body + Offset(s * .012f, s * .018f), box, r)
         drawRoundRect(Color(0xFFF1F2F7), body, box, r)
         clipRect(top = top + h * .72f) { drawRoundRect(Color(0xFFCDD0DE), body, box, r) }
@@ -275,7 +282,7 @@ private fun DrawScope.console(m: Model3d, tint: Color, light: Float) {
     // Voyant : s'allume quand le support est en place.
     val led = Offset(cx + w - s * .045f, top + h - s * .035f)
     drawCircle(tint.copy(alpha = .35f * light), s * .022f, led)
-    drawCircle(lerp(if (Theme.ink) Color.White else Color(0xFF4A505C), tint, light), s * .008f, led)
+    drawCircle(lerp(if (Theme.light) Color.White else Color(0xFF4A505C), tint, light), s * .008f, led)
     if (Theme.ink) drawCircle(Ink, s * .009f, led, style = Stroke(s * .004f))
 }
 

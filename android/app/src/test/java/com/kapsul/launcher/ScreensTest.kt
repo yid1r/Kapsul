@@ -81,7 +81,7 @@ class ScreensTest {
     @Test
     fun autresStyles() {
         sampleData()
-        for ((k, name) in listOf("dark" to "s-sombre", "punk" to "s-bd")) {
+        for ((k, name) in listOf("dark" to "s-sombre", "punk" to "s-bd", "aero" to "s-aero")) {
             rule.runOnUiThread { st.look = k; Theme.set(k); st.open = null; st.section = Section.EMU; st.shelfSel = 1; st.gamesLayout = "list" }
             shot("$name-1-carrousel")
             press(Act.A); shot("$name-2-jeux")
@@ -89,6 +89,13 @@ class ScreensTest {
             press(Act.B)
             rule.runOnUiThread { st.gamesLayout = "grid" }
             shot("$name-4-grille")
+            if (k == "aero") {
+                rule.runOnUiThread { st.open = null; st.section = Section.HOME }; shot("$name-5-accueil")
+                rule.runOnUiThread { st.section = Section.APPS }; shot("$name-6-applis")
+                rule.runOnUiThread { st.section = Section.EMU; st.openSettings() }; shot("$name-7-parametres")
+                press(Act.RIGHT); press(Act.A); shot("$name-8-theme")
+                rule.runOnUiThread { st.settingsOpen = false; st.setInRows = false }
+            }
         }
         rule.runOnUiThread { Theme.set("ink") }
     }

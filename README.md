@@ -6,11 +6,14 @@ Launcher Android pour consoles portables : pensé pour la manette, personnalisab
 - **[Cahier des charges](docs/CAHIER-DES-CHARGES.md)** : la liste des fonctionnalités voulues.
 - **[Prototype interactif](prototype/index.html)** : ouvrir le fichier dans un navigateur. Flèches pour naviguer, Entrée pour valider (maintenir pour modifier), Échap pour revenir, Q / E pour changer de section, O pour les paramètres. Une manette branchée fonctionne aussi.
 
-## Application Android (v0.11)
+## Application Android (v0.12)
 
 Le code est dans `android/` (Kotlin, Jetpack Compose). Pour compiler : installer le SDK Android, puis `cd android && ./gradlew assembleRelease`. L'APK se trouve dans `android/app/build/outputs/apk/release/`. GitHub Actions compile aussi l'APK à chaque modification de `android/` (onglet Actions, artefact `kapsul-apk`).
 
 Captures (générées par `./gradlew testDebugUnitTest`, sans appareil) : [docs/screens](docs/screens).
+
+Nouveautés de la v0.12 :
+- **Style « Aero »** (Thème > Style de l'interface), dans l'esprit Frutiger Aero : ciel lumineux, collines, bulles, panneaux de verre et boutons laqués. Les supports 3D y gardent leur rendu brillant, sans trait. Police Istok Web (licence SIL OFL).
 
 Nouveautés de la v0.11 :
 - **Trois styles** (Thème > Style de l'interface) : « Dessiné » (par défaut), clair avec un trait à l'encre un peu irrégulier ; « BD », plus nerveux, avec bandeaux taillés, lettres découpées et éclats ; « Sombre », l'apparence d'origine.

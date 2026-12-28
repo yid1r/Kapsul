@@ -142,17 +142,17 @@ internal val EaseOut = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 /** Réglages visuels courants : couleurs, forme des icônes, échelle. */
 internal class Look(val accent: Color, val text: Color, val shape: Shape, val k: Float) {
     /** Fond de la ligne sélectionnée : aplat de la couleur principale en style dessiné. */
-    fun row(a: Int) = if (Theme.ink) accent else Color(1f, 1f, 1f, a / 255f)
+    fun row(a: Int) = if (Theme.light) accent else Color(1f, 1f, 1f, a / 255f)
     /** Texte de la ligne sélectionnée, puis valeur mise en avant sur cette ligne. */
-    val onRow get() = if (Theme.ink) textOn(accent) else Color.White
-    val value get() = if (Theme.ink) textOn(accent) else accent
+    val onRow get() = if (Theme.light) textOn(accent) else Color.White
+    val value get() = if (Theme.light) textOn(accent) else accent
 }
 
 internal val LocalLook = staticCompositionLocalOf { Look(Color(0xFFFFC94A), Color(0xFFF2F5F8), RoundedCornerShape(22), 1f) }
 
 internal fun look(st: LauncherState) = Look(
     accent = Color(st.accentColor()),
-    text = Color(st.textColorValue()).let { if (Theme.ink && it.luminance() > .22f) Ink else it },
+    text = Color(st.textColorValue()).let { if (Theme.light && it.luminance() > .22f) Ink else it },
     shape = when (st.shape) { "square" -> RoundedCornerShape(8); "round" -> CircleShape; else -> if (Theme.punk) CutShape(3) else RoundedCornerShape(22) },
     k = when (st.size) { "s" -> .82f; "l" -> 1.2f; else -> 1f },
 )
@@ -162,7 +162,7 @@ internal fun <T> motion(): AnimationSpec<T> = spring(dampingRatio = .92f, stiffn
 
 internal fun <T> ease(ms: Int = 420): AnimationSpec<T> = tween(ms, easing = EaseOut)
 
-internal fun Modifier.ring(on: Boolean, color: Color, shape: Shape, w: Dp = 3.dp) = if (!on) this else if (Theme.ink) border(w + 1.5.dp, color, shape).border(w + 3.5.dp, Ink, shape) else border(w, color, shape)
+internal fun Modifier.ring(on: Boolean, color: Color, shape: Shape, w: Dp = 3.dp) = if (!on) this else if (Theme.ink) border(w + 1.5.dp, color, shape).border(w + 3.5.dp, Ink, shape) else if (Theme.aero) border(1.2.dp, Color.White, shape).border(w + 1.5.dp, color, shape) else border(w, color, shape)
 
 // ===================================================================================
 // Cadre de sélection qui glisse d'un élément à l'autre
@@ -203,6 +203,7 @@ internal fun BoxScope.SlideFrame(target: () -> Rect?, index: Any?, shape: Shape,
             val r = Rect(t.left + dx.value, t.top + dy.value, t.right + dx.value + dw.value, t.bottom + dy.value + dh.value)
             memo.shown = r
             val sw = width.toPx()
+            if (Theme.aero) { translate(r.left, r.top) { glossFrame(shape, r.size, color, fill, sw, layoutDirection) }; return@drawBehind }
             if (fill.alpha > 0f && !(Theme.ink && sw > 0f)) translate(r.left, r.top) { drawOutline(shape.createOutline(r.size, layoutDirection, this), fill) }
             if (Theme.ink && sw > 0f) {
                 val row = fill.alpha == 1f
@@ -381,7 +382,7 @@ internal fun SnapRow(
 @Composable
 fun KapsulApp(st: LauncherState) {
     val d = LocalDensity.current
-    val type = if (Theme.ink) LocalTextStyle.current.copy(fontFamily = HandFont) else LocalTextStyle.current
+    val type = if (Theme.light) LocalTextStyle.current.copy(fontFamily = HandFont) else LocalTextStyle.current
     CompositionLocalProvider(LocalLook provides look(st), LocalTextStyle provides type, LocalDensity provides Density(d.density, d.fontScale * st.textScale())) {
         BoxWithConstraints(
             Modifier.fillMaxSize().background(Bg).pointerInput(Unit) {
@@ -425,7 +426,7 @@ fun KapsulApp(st: LauncherState) {
 @Composable
 private fun SystemBars() {
     val window = (LocalContext.current as? android.app.Activity)?.window ?: return
-    val ink = Theme.ink
+    val ink = Theme.light
     val c = Bg.toArgb()
     LaunchedEffect(ink) {
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(c))
@@ -447,8 +448,8 @@ private fun ToastView(st: LauncherState, modifier: Modifier) {
         modifier = modifier
             .padding(bottom = 72.dp, start = 24.dp, end = 24.dp)
             .inked(soft(14.dp))
-            .background(if (Theme.punk) Ink else if (Theme.ink) Color.White else Color(0xEE0D1117), soft(14.dp))
-            .border(1.dp, if (Theme.ink) Color.Transparent else Color(0xFF233041), soft(14.dp))
+            .background(if (Theme.punk) Ink else if (Theme.light) Color.White else Color(0xEE0D1117), soft(14.dp))
+            .border(1.dp, if (Theme.light) Color.Transparent else Color(0xFF233041), soft(14.dp))
             .padding(horizontal = 18.dp, vertical = 10.dp),
     )
 }
@@ -470,11 +471,11 @@ internal fun Backdrop(st: LauncherState) {
             when {
                 img != null -> {
                     Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(if (Theme.ink) listOf(Color(0x99FFFFFF), Color(0xCCFFFFFF)) else listOf(Color(0x66000000), Color(0xBB000000)))))
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(if (Theme.light) listOf(Color(0x99FFFFFF), Color(0xCCFFFFFF)) else listOf(Color(0x66000000), Color(0xBB000000)))))
                 }
                 k == "video" && st.bgVideo != null -> {
                     VideoBackdrop(st.bgVideo!!, Modifier.fillMaxSize())
-                    Box(Modifier.fillMaxSize().background(if (Theme.ink) Color(0xA6FFFFFF) else Color(0x77000000)))
+                    Box(Modifier.fillMaxSize().background(if (Theme.light) Color(0xA6FFFFFF) else Color(0x77000000)))
                 }
                 else -> Pattern(if (k == "image" || k == "video") "tint" else k, tint)
             }
@@ -491,7 +492,8 @@ private fun Pattern(bg: String, tint: Color) {
     // Phase tirée de l'horloge : l'animation continue au même point quand on ouvre ou ferme un écran.
     val phase = if (pattern) produceState(bgPhase()) { while (true) withFrameMillis { value = bgPhase() } } else null
     Canvas(Modifier.fillMaxSize()) {
-        if (Theme.ink) {
+        if (Theme.aero) sky(tint, dusk = bg == "night", bubbles = !pattern)
+        else if (Theme.ink) {
             if (Theme.punk) comic(if (bg == "night") Color(0xFF6C7BD0) else tint, accent, rays = !pattern)
             else calm(if (bg == "night") Color(0xFF7F93CC) else tint, dots = !pattern)
         } else if (bg == "night") {
@@ -514,7 +516,7 @@ private fun Pattern(bg: String, tint: Color) {
                 }
             }
         }
-        if (bg != "night" && !Theme.ink) {
+        if (bg != "night" && !Theme.light) {
             drawRect(Brush.radialGradient(listOf(tint.copy(alpha = if (pattern) .22f else .32f), Color.Transparent), center = Offset(size.width / 2, -size.height * .15f), radius = size.width * .65f))
         }
     }
@@ -562,13 +564,13 @@ private fun Tabs(st: LauncherState) {
     val bounds = remember { mutableStateMapOf<Section, Rect>() }
     var origin by remember { mutableStateOf(Offset.Zero) }
     val style = if (st.portrait && st.tabStyle == "both") "icons" else st.tabStyle
-    Box(Modifier.inked(pill(2), if (Theme.punk) 2.5.dp else 2.dp, 3.dp).background(if (Theme.punk) Ink else if (Theme.ink) Color.White else Color(0x40000000), pill(2)).padding(horizontal = if (Theme.punk) 10.dp else 0.dp).onGloballyPositioned { origin = it.positionInRoot() }) {
-        SlideFrame({ bounds[st.section]?.translate(-origin.x, -origin.y) }, st.section, pill(7), Color.Transparent, if (Theme.ink) lk.accent else Fg, 0.dp)
+    Box(Modifier.inked(pill(2), if (Theme.punk) 2.5.dp else 2.dp, 3.dp).background(if (Theme.punk) Ink else if (Theme.light) Panel else Color(0x40000000), pill(2)).padding(horizontal = if (Theme.punk) 10.dp else 0.dp).onGloballyPositioned { origin = it.positionInRoot() }) {
+        SlideFrame({ bounds[st.section]?.translate(-origin.x, -origin.y) }, st.section, pill(7), Color.Transparent, if (Theme.light) lk.accent else Fg, 0.dp)
         Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (st.hints) Shoulder(st, 'l')
             Section.entries.forEach { s ->
                 val on = s == st.section
-                val c by animateColorAsState(if (on) (if (Theme.ink) textOn(lk.accent) else Bg) else if (Theme.punk) Color.White else Mute, ease(300), label = "tab")
+                val c by animateColorAsState(if (on) (if (Theme.light) textOn(lk.accent) else Bg) else if (Theme.punk) Color.White else Mute, ease(300), label = "tab")
                 Row(
                     Modifier.clip(CircleShape)
                         .onGloballyPositioned { p -> val o = p.positionInRoot(); bounds[s] = Rect(o.x, o.y, o.x + p.size.width, o.y + p.size.height) }
@@ -606,7 +608,7 @@ private fun Shoulder(st: LauncherState, which: Char) {
     }
     val (l, r) = shoulders(st)
     Text(
-        if (which == 'l') l else r, color = if (Theme.ink) Ink else Color(0xFFCFD7E1), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+        if (which == 'l') l else r, color = if (Theme.light) Ink else Color(0xFFCFD7E1), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
         modifier = Modifier.background(if (Theme.punk) Color.White else tone(0x22), RoundedCornerShape(if (Theme.punk) 3.dp else 6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
@@ -724,7 +726,7 @@ fun Cover(st: LauncherState, g: Game, modifier: Modifier = Modifier, selected: B
                 g.app?.icon != null -> Image(g.app.icon!!, g.title, Modifier.fillMaxSize(.62f))
                 else -> {
                     val h = hue(g.title)
-                    Box(Modifier.fillMaxSize().background(Brush.linearGradient(if (Theme.ink) listOf(Color.hsv(h, .38f, .96f), Color.hsv(h, .38f, .96f)) else listOf(Color.hsv(h, .55f, .42f), Color.hsv((h + 50) % 360, .6f, .14f)))))
+                    Box(Modifier.fillMaxSize().background(Brush.linearGradient(if (Theme.aero) listOf(Color.hsv(h, .22f, 1f), Color.hsv((h + 25) % 360, .58f, .92f)) else if (Theme.ink) listOf(Color.hsv(h, .38f, .96f), Color.hsv(h, .38f, .96f)) else listOf(Color.hsv(h, .55f, .42f), Color.hsv((h + 50) % 360, .6f, .14f)))))
                     if (Theme.ink) Canvas(Modifier.fillMaxSize()) {
                         drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(0f, size.height * .72f); lineTo(size.width, size.height * .42f); lineTo(size.width, size.height); lineTo(0f, size.height); close() }, Color.hsv(h, .52f, .84f))
                     }
@@ -734,7 +736,7 @@ fun Cover(st: LauncherState, g: Game, modifier: Modifier = Modifier, selected: B
                     )
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         if (maxWidth >= 56.dp) Text(
-                            g.title, color = if (Theme.ink) Ink else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, lineHeight = 15.sp, maxLines = if (round) 2 else 4, overflow = TextOverflow.Ellipsis,
+                            g.title, color = if (Theme.light) Ink else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, lineHeight = 15.sp, maxLines = if (round) 2 else 4, overflow = TextOverflow.Ellipsis,
                             textAlign = if (round) TextAlign.Center else TextAlign.Start,
                             modifier = if (round) Modifier.align(Alignment.BottomCenter).padding(start = 18.dp, end = 18.dp, bottom = maxWidth * .14f)
                             else Modifier.align(Alignment.BottomStart).padding(6.dp),
@@ -766,7 +768,7 @@ fun Cover(st: LauncherState, g: Game, modifier: Modifier = Modifier, selected: B
         if (round) Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2
             drawCircle(Color(0x55FFFFFF), r * .2f, center)
-            drawCircle(if (Theme.ink) Ink else Bg, r * .09f, center)
+            drawCircle(if (Theme.light) Ink else Bg, r * .09f, center)
             drawCircle(Color(0x33FFFFFF), r - 1.dp.toPx(), center, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
         }
     }
@@ -817,7 +819,7 @@ internal fun Tile(label: String, selected: Boolean, onClick: () -> Unit, onLong:
                 .combinedClickable(onClick = onClick, onLongClick = onLong),
             contentAlignment = Alignment.Center,
         ) { content() }
-        Spacer(Modifier.height(if (Theme.ink) 12.dp else 6.dp))
+        Spacer(Modifier.height(if (Theme.light) 12.dp else 6.dp))
         Text(label, color = if (selected || Theme.punk) Fg else Mute, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
@@ -897,7 +899,7 @@ private fun MiniCard(st: LauncherState, s: Shelf) {
         when {
             img != null -> Image(img, s.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             logo != null -> Image(logo, s.name, Modifier.fillMaxSize(.7f), contentScale = ContentScale.Fit)
-            else -> Text(s.short, color = if (Theme.ink) textOn(Color(s.color)) else Color.White, fontWeight = FontWeight.Black, fontSize = 17.sp, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.padding(6.dp))
+            else -> Text(s.short, color = if (Theme.light) textOn(Color(s.color)) else Color.White, fontWeight = FontWeight.Black, fontSize = 17.sp, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.padding(6.dp))
         }
     }
 }
@@ -909,7 +911,7 @@ private fun EmuHome(st: LauncherState) {
         Row(Modifier.padding(start = if (st.portrait) 16.dp else 40.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("consoles" to "Consoles", "dossiers" to "Dossiers").forEach { (id, label) ->
                 val on = st.tab == id
-                val bgc by animateColorAsState(if (on) (if (Theme.punk) Ink else if (Theme.ink) Color.White else tone(0x22)) else Color.Transparent, ease(300), label = "t")
+                val bgc by animateColorAsState(if (on) (if (Theme.punk) Ink else if (Theme.light) Panel else tone(0x22)) else Color.Transparent, ease(300), label = "t")
                 Text(
                     label, color = if (on) (if (Theme.punk) Color.White else Fg) else Mute, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.then(if (on) (if (Theme.punk) Modifier.inked(pill(9), 2.2.dp, 0.dp, 1.5.dp) else Modifier.inked(CircleShape, 2.dp, 2.dp)) else Modifier).clip(pill(9)).background(bgc)
@@ -957,9 +959,9 @@ private fun ShelfCard(st: LauncherState, s: Shelf, ring: Boolean, modifier: Modi
     val img = if (plus) null else customImage(st, "shelf:${s.id}")
     val logo = if (plus) null else logoImage(st, "logo:shelf:${s.id}")
     val bgMod = when {
-        plus -> Modifier.background(paper(0x22)).border(2.dp, if (Theme.ink) Color.Transparent else tone(0x33), shape)
-        st.cardStyle == "sober" -> Modifier.background(if (Theme.ink) Color.White else Color(0xFF121820))
-        st.cardStyle == "outline" -> Modifier.background(if (Theme.ink) mix(c, Color.White, .82f) else Color(0x55000000)).border(if (Theme.ink) 7.dp else 3.dp, c.copy(alpha = .85f), shape)
+        plus -> Modifier.background(paper(0x22)).border(2.dp, if (Theme.light) Color.Transparent else tone(0x33), shape)
+        st.cardStyle == "sober" -> Modifier.background(if (Theme.light) Panel else Color(0xFF121820))
+        st.cardStyle == "outline" -> Modifier.background(if (Theme.light) mix(c, Color.White, .82f) else Color(0x55000000)).border(if (Theme.ink) 7.dp else 3.dp, c.copy(alpha = .85f), shape)
         else -> Modifier.background(cardFill(c, .65f))
     }
     Box(modifier.burst(ring, lk.accent, 28.dp).inked(shape, 3.dp, 6.dp, 3.dp).clip(shape).then(bgMod).ring(ring && (!Theme.punk || movingShelves(st)), frameColor(st, lk, true), shape, 4.dp).combinedClickable(onClick = onClick, onLongClick = onLong)) {
@@ -968,7 +970,7 @@ private fun ShelfCard(st: LauncherState, s: Shelf, ring: Boolean, modifier: Modi
             img != null -> Image(img, s.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             logo != null -> Image(logo, s.name, Modifier.fillMaxSize(.62f).align(Alignment.Center), contentScale = ContentScale.Fit)
             else -> {
-                val titleColor = if (Theme.ink) (if (st.cardStyle == "color") textOn(c) else Ink) else if (st.cardStyle == "outline") mix(c, Color.White, .35f) else Color.White
+                val titleColor = if (Theme.light) (if (st.cardStyle == "color") textOn(c) else Ink) else if (st.cardStyle == "outline") mix(c, Color.White, .35f) else Color.White
                 if (Theme.punk) CutTitle(s.short, (34 * lk.k).toInt(), if (st.cardStyle == "color") lk.accent else c, Modifier.align(Alignment.Center).padding(horizontal = 12.dp))
                 else Text(
                     s.short, color = titleColor, fontWeight = FontWeight.Black, fontSize = 32.sp * lk.k, maxLines = 2,
@@ -1090,10 +1092,10 @@ private fun Xmb(st: LauncherState) {
                         contentAlignment = Alignment.Center,
                     ) {
                         when {
-                            plus -> KIcon("plus", if (Theme.ink) textOn(Color(s.color)) else Color.White, iconW * .5f)
+                            plus -> KIcon("plus", if (Theme.light) textOn(Color(s.color)) else Color.White, iconW * .5f)
                             img != null -> Image(img, s.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                             logo != null -> Image(logo, s.name, Modifier.fillMaxSize(.75f), contentScale = ContentScale.Fit)
-                            else -> Text(s.short.take(4), color = if (Theme.ink) textOn(Color(s.color)) else Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp * lk.k, maxLines = 1)
+                            else -> Text(s.short.take(4), color = if (Theme.light) textOn(Color(s.color)) else Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp * lk.k, maxLines = 1)
                         }
                     }
                     Spacer(Modifier.height(14.dp))
@@ -1145,7 +1147,7 @@ private fun Xmb(st: LauncherState) {
                             g.title, color = if (Theme.punk) Color.White else Fg, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = if (Theme.punk) Modifier.slab(false, i).padding(horizontal = 14.dp, vertical = 5.dp) else Modifier,
                         )
-                        if (st.isFav(g.key)) Text("  ★", color = if (Theme.ink) Ink else lk.accent, fontSize = 14.sp)
+                        if (st.isFav(g.key)) Text("  ★", color = if (Theme.light) Ink else lk.accent, fontSize = 14.sp)
                     }
                 }
             }
@@ -1267,7 +1269,7 @@ private fun GamesScreen(st: LauncherState) {
                                             g.title, color = if (on) lk.onRow else if (Theme.punk) Color.White else Fg.copy(alpha = .8f), fontSize = 17.sp * lk.k, fontWeight = FontWeight.SemiBold,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                                         )
-                                        if (st.isFav(g.key)) Text("★", color = if (Theme.ink && on) lk.onRow else if (Theme.ink && !Theme.punk) Ink else lk.accent, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp))
+                                        if (st.isFav(g.key)) Text("★", color = if (Theme.light && on) lk.onRow else if (Theme.light && !Theme.punk) Ink else lk.accent, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp))
                                     }
                                 }
                             }
@@ -1300,7 +1302,7 @@ internal fun GameSheet(st: LauncherState, g: Game, compact: Boolean) {
                 Text(g.fileName, color = Mute, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (inFolders.isNotEmpty()) Text("Dans : " + inFolders.joinToString(", "), color = Mute, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                 Row(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SmallButton("Jouer", lk.accent, if (Theme.ink) textOn(lk.accent) else OnAccent) { st.launch(g) }
+                    SmallButton("Jouer", lk.accent, if (Theme.light) textOn(lk.accent) else OnAccent) { st.launch(g) }
                     SmallButton(if (st.isFav(g.key)) "Retirer des favoris" else "Favori", paper(0x22), Fg) { st.toggleIn(FAV_ID, g.key) }
                 }
             }
@@ -1393,13 +1395,13 @@ internal fun SearchField(st: LauncherState, value: String, onChange: (String) ->
 // ===================================================================================
 @Composable
 fun SecondScreenUi(st: LauncherState) {
-    val type = if (Theme.ink) LocalTextStyle.current.copy(fontFamily = HandFont) else LocalTextStyle.current
+    val type = if (Theme.light) LocalTextStyle.current.copy(fontFamily = HandFont) else LocalTextStyle.current
     CompositionLocalProvider(LocalLook provides look(st), LocalTextStyle provides type) {
         val accent2 = LocalLook.current.accent
         val tint by animateColorAsState(Color(st.tint()), tween(500), label = "t2")
         Box(
             Modifier.fillMaxSize().background(Bg).drawBehind {
-                if (Theme.punk) comic(tint, accent2) else if (Theme.ink) calm(tint, fold = false)
+                if (Theme.punk) comic(tint, accent2) else if (Theme.aero) sky(tint) else if (Theme.ink) calm(tint, fold = false)
                 else drawRect(Brush.radialGradient(listOf(tint.copy(alpha = .25f), Color.Transparent), center = Offset(size.width * .85f, 0f), radius = size.width * .8f))
             }.safeDrawingPadding().padding(24.dp),
         ) {
@@ -1495,7 +1497,7 @@ private fun NavPanel(st: LauncherState) {
                     }
                 }
             }
-            GridFrame(grid, sel, soft(14.dp), lk.accent, tone(if (Theme.ink) 0 else 0x1A))
+            GridFrame(grid, sel, soft(14.dp), lk.accent, tone(if (Theme.light) 0 else 0x1A))
         }
         Spacer(Modifier.height(12.dp))
         val (l, r) = shoulders(st)

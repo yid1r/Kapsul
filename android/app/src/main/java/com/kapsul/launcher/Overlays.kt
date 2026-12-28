@@ -109,13 +109,13 @@ internal fun SettingsScreen(st: LauncherState) {
         Box(Modifier.fillMaxSize().clickable { st.previewBg = false }, contentAlignment = Alignment.BottomCenter) {
             Text(
                 "Aperçu du fond · toucher ou appuyer sur un bouton pour revenir", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 28.dp).inked(pill(1)).background(if (Theme.ink) Color.White else Color(0xCC0D1117), pill(1)).padding(horizontal = 18.dp, vertical = 10.dp),
+                modifier = Modifier.padding(bottom = 28.dp).inked(pill(1)).background(if (Theme.light) Sheet else Color(0xCC0D1117), pill(1)).padding(horizontal = 18.dp, vertical = 10.dp),
             )
         }
         return
     }
     // Le fond reste celui de l'écran principal (dessiné dessous) : une animation continue, sans redémarrer.
-    Box(Modifier.fillMaxSize().background(if (Theme.punk) Color(0x33FFFFFF) else if (Theme.ink) Color(0x66FFFFFF) else Color(0xC70B0E12)).clickable(enabled = false) {}) {
+    Box(Modifier.fillMaxSize().background(if (Theme.punk) Color(0x33FFFFFF) else if (Theme.aero) Color(0x59FFFFFF) else if (Theme.light) Color(0x66FFFFFF) else Color(0xC70B0E12)).clickable(enabled = false) {}) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             // Même hauteur et mêmes marges que la barre du haut : le bouton ← est exactement à la place de l'engrenage.
             Row(TopBarModifier(st), verticalAlignment = Alignment.CenterVertically) {
@@ -160,16 +160,16 @@ private fun SettingsCategories(st: LauncherState) {
         ) {
             itemsIndexed(st.settingsCats) { i, c ->
                 Column(
-                    Modifier.fillMaxWidth().aspectRatio(1.35f).inked(shape, 2.5.dp, 5.dp).clip(shape).background(if (Theme.ink && i == st.setCat) lk.accent else paper(0x14)).clickable { st.touch(i) }.padding(12.dp),
+                    Modifier.fillMaxWidth().aspectRatio(1.35f).inked(shape, 2.5.dp, 5.dp).clip(shape).background(if (Theme.light && i == st.setCat) lk.accent else paper(0x14)).clickable { st.touch(i) }.padding(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
                     KIcon(c.icon, if (i == st.setCat) lk.value else Fg, 44.dp)
                     Spacer(Modifier.height(10.dp))
-                    Text(c.name, color = if (Theme.ink && i == st.setCat) lk.onRow else Fg, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
+                    Text(c.name, color = if (Theme.light && i == st.setCat) lk.onRow else Fg, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
                 }
             }
         }
-        GridFrame(grid, st.setCat, shape, lk.accent, tone(if (Theme.ink) 0 else 0x14))
+        GridFrame(grid, st.setCat, shape, lk.accent, tone(if (Theme.light) 0 else 0x14))
     }
 }
 
@@ -219,7 +219,7 @@ private fun SettingRow(st: LauncherState, row: SRow, i: Int) {
     Row(tap, verticalAlignment = Alignment.CenterVertically) {
         if (row is SRow.Opt) {
             val sel = row.selected()
-            Box(Modifier.size(22.dp).border(2.dp, if (sel) (if (Theme.ink) (if (on) lk.onRow else Ink) else lk.accent) else Mute, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(22.dp).border(2.dp, if (sel) (if (Theme.light) (if (on) lk.onRow else Ink) else lk.accent) else Mute, CircleShape), contentAlignment = Alignment.Center) {
                 if (sel) Box(Modifier.size(11.dp).background(lk.accent, CircleShape))
             }
             Spacer(Modifier.width(14.dp))
@@ -232,7 +232,7 @@ private fun SettingRow(st: LauncherState, row: SRow, i: Int) {
             )
             is SRow.Toggle -> {
                 val pos by animateFloatAsState(if (row.get()) 1f else 0f, ease(300), label = "tg")
-                Box(Modifier.width(44.dp).height(24.dp).inked(CircleShape, 2.dp, 0.dp).background(if (row.get()) (if (Theme.ink) Color(0xFF63D471) else lk.accent) else if (Theme.ink) Color(0xFFD9DBE4) else Color(0xFF2A3442), CircleShape)) {
+                Box(Modifier.width(44.dp).height(24.dp).inked(CircleShape, 2.dp, 0.dp).background(if (row.get()) (if (Theme.light) Color(0xFF63D471) else lk.accent) else if (Theme.light) Color(0xFFD9DBE4) else Color(0xFF2A3442), CircleShape)) {
                     Box(Modifier.offset(x = 3.dp + 20.dp * pos, y = 3.dp).size(18.dp).background(if (row.get()) OnAccent else Mute, CircleShape))
                 }
             }
@@ -292,7 +292,7 @@ private fun LevelBar(st: LauncherState, row: SRow.Level, i: Int, on: Boolean) {
             }.padding(vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            repeat(10) { k -> Box(Modifier.width(9.dp).height(20.dp).background(if (k < row.get()) (if (Theme.ink) (if (on) lk.onRow else Ink) else lk.accent) else if (Theme.ink) Ink.copy(alpha = .18f) else Color(0xFF2A3442), RoundedCornerShape(2.dp))) }
+            repeat(10) { k -> Box(Modifier.width(9.dp).height(20.dp).background(if (k < row.get()) (if (Theme.light) (if (on) lk.onRow else Ink) else lk.accent) else if (Theme.light) Ink.copy(alpha = .18f) else Color(0xFF2A3442), RoundedCornerShape(2.dp))) }
         }
         Spacer(Modifier.width(8.dp))
         StepButton("›") { if (!on) st.setSel = i else row.set((row.get() + 1).coerceAtMost(10)) }
@@ -382,7 +382,7 @@ internal fun ColorPicker(st: LauncherState, p: ColorPick) {
                     Spacer(Modifier.height(20.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         SmallButton("Annuler", paper(0x22), Fg) { st.colorPick = null }
-                        SmallButton("Valider", lk.accent, if (Theme.ink) textOn(lk.accent) else OnAccent) { st.colorPick = null; p.ok(st.pickedColor()) }
+                        SmallButton("Valider", lk.accent, if (Theme.light) textOn(lk.accent) else OnAccent) { st.colorPick = null; p.ok(st.pickedColor()) }
                     }
                 }
             }
@@ -408,7 +408,7 @@ internal fun MenuOverlay(st: LauncherState, m: Menu) {
     LaunchedEffect(m, st.menuSel) { list.ensureVisible(st.menuSel) }
     Box(Modifier.fillMaxSize().background(if (Theme.punk) mix(Color(st.tint()), Ink, .45f).copy(alpha = .86f) else Scrim).clickable { st.menu = null }, contentAlignment = Alignment.Center) {
         Column(
-            Modifier.padding(14.dp).widthIn(max = 480.dp).fillMaxWidth().then(if (Theme.punk) Modifier.graphicsLayer { rotationZ = -2.2f } else Modifier.inked(soft(20.dp), 3.dp, 7.dp).background(Sheet, soft(20.dp))).border(1.dp, if (Theme.ink) Color.Transparent else Color(0xFF233041), soft(20.dp))
+            Modifier.padding(14.dp).widthIn(max = 480.dp).fillMaxWidth().then(if (Theme.punk) Modifier.graphicsLayer { rotationZ = -2.2f } else Modifier.inked(soft(20.dp), 3.dp, 7.dp).background(Sheet, soft(20.dp))).border(1.dp, if (Theme.light) Color.Transparent else Color(0xFF233041), soft(20.dp))
                 .clickable(enabled = false) {}.padding(18.dp),
         ) {
             if (Theme.punk && m.title.length <= 30) CutTitle(m.title, 25, lk.accent) else Text(m.title, color = if (Theme.punk) Color.White else Fg, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -445,11 +445,11 @@ internal fun TextOverlay(st: LauncherState, t: TextDialog) {
                 value = value, onValueChange = { value = it.take(60) }, singleLine = true,
                 textStyle = LocalTextStyle.current.copy(color = Fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold), cursorBrush = SolidColor(lk.accent),
                 modifier = Modifier.fillMaxWidth().focusRequester(fr).onFocusChanged { st.textFocused = it.isFocused }
-                    .background(if (Theme.ink) Color(0xFFF1F2F7) else Color(0xFF0B0F14), soft(12.dp)).border(2.dp, if (Theme.ink) Ink else lk.accent, soft(12.dp)).padding(14.dp),
+                    .background(if (Theme.light) Color(0xFFF1F2F7) else Color(0xFF0B0F14), soft(12.dp)).border(2.dp, if (Theme.light) Ink else lk.accent, soft(12.dp)).padding(14.dp),
             )
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
                 SmallButton("Annuler", paper(0x22), Fg) { st.text = null }
-                SmallButton("Valider", lk.accent, if (Theme.ink) textOn(lk.accent) else OnAccent) { st.submitText(value) }
+                SmallButton("Valider", lk.accent, if (Theme.light) textOn(lk.accent) else OnAccent) { st.submitText(value) }
             }
         }
     }
@@ -466,11 +466,11 @@ internal fun PickerOverlay(st: LauncherState, p: Picker) {
     LaunchedEffect(st.pickSel, items.size) { if (items.isNotEmpty()) grid.ensureVisible(st.pickSel.coerceIn(0, items.lastIndex)) }
     Box(Modifier.fillMaxSize().clickable(enabled = false) {}) {
         val accent = LocalLook.current.accent; val tint = Color(st.tint())
-        if (Theme.punk) Canvas(Modifier.fillMaxSize()) { comic(tint, accent) } else Box(Modifier.fillMaxSize().background(Bg))
+        if (Theme.punk) Canvas(Modifier.fillMaxSize()) { comic(tint, accent) } else if (Theme.aero) Canvas(Modifier.fillMaxSize()) { sky(tint) } else Box(Modifier.fillMaxSize().background(Bg))
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = if (st.portrait) 12.dp else 32.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(p.title, color = Fg, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (p.multi) SmallButton("Terminé", lk.accent, if (Theme.ink) textOn(lk.accent) else OnAccent) { st.picker = null }
+                if (p.multi) SmallButton("Terminé", lk.accent, if (Theme.light) textOn(lk.accent) else OnAccent) { st.picker = null }
                 else RoundButton("close") { st.picker = null }
             }
             Spacer(Modifier.height(10.dp))
@@ -650,7 +650,7 @@ internal fun CropOverlay(st: LauncherState, job: CropJob) {
                 SmallButton("Pivoter à droite", paper(0x22), Fg) { rotate(1) }
                 Spacer(Modifier.weight(1f))
                 SmallButton("Image entière", paper(0x22), Fg) { whole() }
-                SmallButton("Valider", lk.accent, if (Theme.ink) textOn(lk.accent) else OnAccent) { validate() }
+                SmallButton("Valider", lk.accent, if (Theme.light) textOn(lk.accent) else OnAccent) { validate() }
             }
         }
     }
@@ -672,7 +672,7 @@ internal fun RemapOverlay(st: LauncherState, step: Int) {
             Text("Reconfigurer les touches · ${step + 1} / ${REMAP_ROLES.size}", color = Mute, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(14.dp))
             Text("Appuyez sur la touche pour :", color = Fg, fontSize = 17.sp)
-            Text(label, color = if (Theme.ink) Ink else lk.accent, fontSize = 24.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+            Text(label, color = if (Theme.light) Ink else lk.accent, fontSize = 24.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
             Text("Actuellement : ${keyName(st.keyFor(role))}", color = Mute, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
             if (st.remapDraft.isNotEmpty()) Text(
                 st.remapDraft.entries.joinToString("   ") { (r, c) -> "${r.uppercase()} → ${keyName(c)}" },
