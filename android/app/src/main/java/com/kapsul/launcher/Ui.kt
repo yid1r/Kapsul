@@ -162,7 +162,7 @@ internal fun <T> motion(): AnimationSpec<T> = spring(dampingRatio = .92f, stiffn
 
 internal fun <T> ease(ms: Int = 420): AnimationSpec<T> = tween(ms, easing = EaseOut)
 
-internal fun Modifier.ring(on: Boolean, color: Color, shape: Shape, w: Dp = 3.dp) = if (on) border(w, color, shape) else this
+internal fun Modifier.ring(on: Boolean, color: Color, shape: Shape, w: Dp = 3.dp) = if (!on) this else if (Theme.ink) border(w + 4.5.dp, Ink, shape).border(w + 2.5.dp, color, shape) else border(w, color, shape)
 
 // ===================================================================================
 // Cadre de sélection qui glisse d'un élément à l'autre
@@ -203,17 +203,22 @@ internal fun BoxScope.SlideFrame(target: () -> Rect?, index: Any?, shape: Shape,
             val r = Rect(t.left + dx.value, t.top + dy.value, t.right + dx.value + dw.value, t.bottom + dy.value + dh.value)
             memo.shown = r
             val sw = width.toPx()
-            if (fill.alpha > 0f) translate(r.left, r.top) { drawOutline(shape.createOutline(r.size, layoutDirection, this), fill) }
+            if (fill.alpha > 0f && !(Theme.ink && sw > 0f)) translate(r.left, r.top) { drawOutline(shape.createOutline(r.size, layoutDirection, this), fill) }
             if (Theme.ink && sw > 0f) {
-                // Cadre dessiné : ombre nette, puis la couleur entre deux traits d'encre.
-                val e = 1.5.dp.toPx()
-                translate(r.left - e / 2, r.top - e / 2) {
-                    val o = shape.createOutline(Size(r.width + e, r.height + e), layoutDirection, this)
-                    if (fill.alpha == 1f) { translate(2.5.dp.toPx(), 3.5.dp.toPx()) { drawOutline(o, Ink) }; drawOutline(o, fill) }
-                    drawOutline(o, Ink, style = Stroke(sw + 2 * e))
+                // Ligne : aplat de couleur cerné d'encre. Case : large bande de couleur autour, entre deux traits.
+                val line = 2.5.dp.toPx(); val band = if (fill.alpha == 1f) 0f else 5.dp.toPx()
+                val g = band / 2
+                translate(r.left - g, r.top - g) {
+                    val o = shape.createOutline(Size(r.width + 2 * g, r.height + 2 * g), layoutDirection, this)
+                    if (band == 0f) { translate(2.5.dp.toPx(), 3.5.dp.toPx()) { drawOutline(o, Ink) }; drawOutline(o, fill); drawOutline(o, Ink, style = Stroke(line)) }
+                    else {
+                        if (fill.alpha > 0f) drawOutline(o, fill)
+                        drawOutline(o, Ink, style = Stroke(band + 2 * line)); drawOutline(o, color, style = Stroke(band))
+                    }
                 }
+                return@drawBehind
             }
-            if (sw > 0f && !(Theme.ink && fill.alpha == 1f)) translate(r.left + sw / 2, r.top + sw / 2) {
+            if (sw > 0f) translate(r.left + sw / 2, r.top + sw / 2) {
                 drawOutline(shape.createOutline(Size(r.width - sw, r.height - sw), layoutDirection, this), color, style = Stroke(sw))
             }
         },

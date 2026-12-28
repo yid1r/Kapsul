@@ -27,7 +27,7 @@ jobs:
           for V in 12.1-robolectric-8229987-i7 15-robolectric-12650502-i7; do
             curl -fsSL --retry 5 -o "$ROBOLECTRIC_DEPS_DIR/$J-$V.jar" "https://repo1.maven.org/maven2/org/robolectric/$J/$V/$J-$V.jar"
           done
-          ./gradlew --no-daemon testDebugUnitTest --tests '*ScreensTest*'
+          ./gradlew --no-daemon testDebugUnitTest
       - name: Mise à jour de docs/screens
         run: |
           pip install -q pillow

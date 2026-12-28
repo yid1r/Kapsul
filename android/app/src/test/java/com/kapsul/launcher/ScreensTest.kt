@@ -79,6 +79,19 @@ class ScreensTest {
     private fun press(vararg acts: Act) = acts.forEach { a -> rule.runOnUiThread { st.input(a) }; rule.mainClock.advanceTimeBy(400) }
 
     @Test
+    fun insertion() {
+        // Sans OpenGL ici : on voit la console dessinée, pas le support.
+        sampleData()
+        for ((sys, i) in listOf("gba" to 1, "psp" to 0)) {
+            rule.mainClock.autoAdvance = false
+            rule.runOnUiThread { st.inserting = st.gamesOf(st.sys(sys)!!)[i] }
+            repeat(12) { rule.mainClock.advanceTimeBy(30); Thread.sleep(120); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
+            shot("23-insertion-$sys")
+            rule.runOnUiThread { st.inserting = null }
+        }
+    }
+
+    @Test
     fun styleSombre() {
         sampleData()
         rule.runOnUiThread { st.look = "dark"; Theme.ink = false; st.section = Section.EMU; st.shelfSel = 1 }
