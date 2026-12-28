@@ -79,12 +79,18 @@ class ScreensTest {
     private fun press(vararg acts: Act) = acts.forEach { a -> rule.runOnUiThread { st.input(a) }; rule.mainClock.advanceTimeBy(400) }
 
     @Test
-    fun styleSombre() {
+    fun autresStyles() {
         sampleData()
-        rule.runOnUiThread { st.look = "dark"; Theme.ink = false; st.section = Section.EMU; st.shelfSel = 1 }
-        shot("s1-sombre-carrousel")
-        press(Act.A); shot("s2-sombre-jeux")
-        rule.runOnUiThread { Theme.ink = true }
+        for ((k, name) in listOf("dark" to "s-sombre", "punk" to "s-bd")) {
+            rule.runOnUiThread { st.look = k; Theme.set(k); st.open = null; st.section = Section.EMU; st.shelfSel = 1; st.gamesLayout = "list" }
+            shot("$name-1-carrousel")
+            press(Act.A); shot("$name-2-jeux")
+            press(Act.LONG); shot("$name-3-menu")
+            press(Act.B)
+            rule.runOnUiThread { st.gamesLayout = "grid" }
+            shot("$name-4-grille")
+        }
+        rule.runOnUiThread { Theme.set("ink") }
     }
 
     @Test

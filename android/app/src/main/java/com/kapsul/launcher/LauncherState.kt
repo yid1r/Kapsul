@@ -26,7 +26,7 @@ import java.text.Normalizer
 
 const val HOME_COLS = 6
 const val APP_COLS = 8
-const val VERSION = "0.10.0"
+const val VERSION = "0.11.0"
 
 /** Ce que l'activité sait faire pour l'état : ouvrir les sélecteurs de fichiers d'Android. */
 interface Pickers {
@@ -206,8 +206,8 @@ class LauncherState(
     var gamesLayout by mutableStateOf(str("games_layout", "list").let { if (it == "covers") "grid" else it })
     /** Jaquettes : box (boîte de la console), media (cartouche, CD, UMD), square, rsquare (carré arrondi), round. */
     var coverShape by mutableStateOf(str("cover_shape", "box").let { if (it == "cd") "round" else it })
-    /** Style de l'interface : ink (dessiné, clair) ou dark (sombre). */
-    var look by mutableStateOf(str("look", "ink").also { Theme.ink = it == "ink" })
+    /** Style de l'interface : ink (dessiné, clair), punk (BD) ou dark (sombre). */
+    var look by mutableStateOf(str("look", "ink").also(Theme::set))
     /** Mouvement du support 3D sélectionné : spin (tour complet), swing (balancement), still (immobile). */
     var motion3d by mutableStateOf(str("motion_3d_v2", "spin"))
     /** Au lancement, le support entre dans la console. */
@@ -1300,7 +1300,7 @@ class LauncherState(
             toggle("Indications des boutons", "hints", { hints }, { hints = it }),
         )),
         SCat("Thème", "theme", listOf(
-            choice("Style de l'interface", "look", { look }, { look = it; Theme.ink = it == "ink" }, listOf("ink" to "Dessiné (BD)", "dark" to "Sombre")),
+            choice("Style de l'interface", "look", { look }, { look = it; Theme.set(it) }, listOf("ink" to "Dessiné", "punk" to "BD", "dark" to "Sombre")),
             SRow.Colors("Couleur principale (sélection, boutons)", { accent }, { accent = it; put("accent", it) }, ACCENTS) {
                 openColorPick("Couleur principale", accentColor()) { c -> accent = hexColor(c); put("accent", accent) }
             },

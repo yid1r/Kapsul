@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -45,26 +47,35 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Style de l'interface. « Dessiné » : couleurs vives, bandeaux taillés de travers, liserés blancs, titres en lettres
- * découpées, éclats et trame de BD.
- * « Sombre » : l'apparence d'origine.
+ * Style de l'interface.
+ * « Dessiné » ([ink] seul) : clair, aplats, ombres nettes et trait à l'encre irrégulier.
+ * « BD » ([ink] et [punk]) : couleurs vives, bandeaux taillés de travers, titres en lettres découpées, éclats.
+ * « Sombre » (aucun des deux) : l'apparence d'origine.
  */
-object Theme { var ink by mutableStateOf(true) }
+object Theme {
+    var ink by mutableStateOf(true)
+        private set
+    var punk by mutableStateOf(false)
+        private set
+
+    fun set(look: String) { ink = look != "dark"; punk = look == "punk" }
+}
 
 /** Encre du trait. */
-internal val Ink = Color(0xFF0D0B14)
+internal val Ink get() = if (Theme.punk) Color(0xFF0D0B14) else Color(0xFF1D1B2E)
 /** Texte posé sur une couleur vive (boutons). */
 internal val OnAccent = Color(0xFF0B0E12)
 
 internal val Bg get() = if (Theme.ink) Color(0xFFF6F7FA) else Color(0xFF0B0E12)
 internal val Panel get() = if (Theme.ink) Color.White else Color(0xFF131922)
-internal val Mute get() = if (Theme.ink) Color(0xFF34323F) else Color(0xFF8A97A8)
+internal val Mute get() = if (Theme.punk) Color(0xFF34323F) else if (Theme.ink) Color(0xFF5A5C74) else Color(0xFF8A97A8)
 /** Fond des fenêtres par-dessus l'écran, et voile derrière elles. */
 internal val Sheet get() = if (Theme.ink) Color.White else Color(0xFF121821)
-internal val Scrim get() = if (Theme.ink) Color(0xB30D0B14) else Color(0xCC05070A)
+internal val Scrim get() = if (Theme.punk) Color(0xB30D0B14) else if (Theme.ink) Color(0x991D1B2E) else Color(0xCC05070A)
 /** Contour ou case à fort contraste avec le fond. */
 internal val Strong get() = if (Theme.ink) Ink else Color.White
 
@@ -77,12 +88,14 @@ internal fun tone(a: Int) = if (Theme.ink) Ink.copy(alpha = a / 255f * .8f) else
 /** Texte lisible sur la couleur [c]. */
 internal fun textOn(c: Color) = if (c.luminance() > .28f) Ink else Color.White
 
-internal val HandFont = FontFamily(Font(R.font.barlow_semibold, FontWeight.Normal), Font(R.font.barlow_heavy, FontWeight.Bold))
+private val SoftFont = FontFamily(Font(R.font.balsamiq_regular, FontWeight.Normal), Font(R.font.balsamiq_bold, FontWeight.Bold))
+internal val HandFont get() = if (Theme.punk) PunkFont else SoftFont
+private val PunkFont = FontFamily(Font(R.font.barlow_semibold, FontWeight.Normal), Font(R.font.barlow_heavy, FontWeight.Bold))
 private val CUT_FONTS = listOf(FontFamily(Font(R.font.anton)), FontFamily(Font(R.font.alfa_slab)), FontFamily(Font(R.font.bungee)))
 
 /** Fond d'une carte : dégradé en sombre, deux aplats séparés par une limite nette en dessiné. */
 internal fun cardFill(c: Color, dark: Float = .6f): Brush =
-    if (Theme.ink) Brush.linearGradient(0f to mix(c, Color.White, .12f), .62f to mix(c, Color.White, .12f), .621f to mix(c, Ink, .22f), 1f to mix(c, Ink, .22f))
+    if (Theme.ink) Brush.linearGradient(0f to mix(c, Color.White, .12f), .62f to mix(c, Color.White, .12f), .621f to mix(c, Ink, if (Theme.punk) .22f else .16f), 1f to mix(c, Ink, if (Theme.punk) .22f else .16f))
     else Brush.linearGradient(listOf(c, mix(c, Color(0xFF0B0E12), dark)))
 
 /** Nombre stable entre 0 et 1, pour que chaque forme soit irrégulière mais toujours la même. */
@@ -104,15 +117,14 @@ internal class CutShape(private val seed: Int = 0) : Shape {
     override fun hashCode() = seed
 }
 
-/** Coins arrondis en sombre, forme taillée en dessiné. */
-internal fun soft(r: Dp, seed: Int = 0): Shape = if (Theme.ink) CutShape(seed) else RoundedCornerShape(r)
-internal fun pill(seed: Int = 0): Shape = if (Theme.ink) CutShape(seed) else CircleShape
+/** Coins arrondis, ou forme taillée en BD. */
+internal fun soft(r: Dp, seed: Int = 0): Shape = if (Theme.punk) CutShape(seed) else RoundedCornerShape(r)
+internal fun pill(seed: Int = 0): Shape = if (Theme.punk) CutShape(seed) else CircleShape
 
 /**
- * Découpe façon autocollant : liseré blanc, trait noir anguleux et ombre pleine décalée. Ne fait rien dans le style
- * sombre. À placer avant `clip`, pour que le contour puisse dépasser.
+ * Découpe façon autocollant : liseré blanc, trait noir anguleux et ombre pleine décalée.
  */
-internal fun Modifier.inked(shape: Shape, w: Dp = 2.5.dp, shadow: Dp = 4.dp, band: Dp = if (w > 2.dp) 2.5.dp else 0.dp): Modifier = if (!Theme.ink) this else drawWithCache {
+private fun Modifier.sticker(shape: Shape, w: Dp = 2.5.dp, shadow: Dp = 4.dp, band: Dp = if (w > 2.dp) 2.5.dp else 0.dp): Modifier = if (!Theme.ink) this else drawWithCache {
     val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
     val b = band.toPx(); val line = w.toPx(); val sh = shadow.toPx()
     onDrawBehind {
@@ -123,8 +135,88 @@ internal fun Modifier.inked(shape: Shape, w: Dp = 2.5.dp, shadow: Dp = 4.dp, ban
     }
 }
 
+private fun Shape.path(size: Size, scope: androidx.compose.ui.unit.Density, dir: androidx.compose.ui.unit.LayoutDirection) =
+    Path().apply { addOutline(createOutline(size, dir, scope)) }
+
+/** Contour redessiné à main levée : le tracé s'écarte doucement de la forme exacte, toujours de la même façon. */
+private fun wobble(src: Path, amp: Float, step: Float, wave: Float, seed: Float): Path {
+    val m = PathMeasure().apply { setPath(src, true) }
+    val len = m.length
+    if (len <= 0f) return src
+    val n = (len / step).roundToInt().coerceIn(12, 900)
+    // Un nombre entier d'ondulations, pour que le trait se referme sans cassure.
+    val k = max(2, (len / wave).roundToInt())
+    val out = Path()
+    for (i in 0 until n) {
+        val u = i / n.toFloat()
+        val p = m.getPosition(u * len); val t = m.getTangent(u * len)
+        val a = (2 * PI * u).toFloat()
+        val d = amp * (.6f * sin(k * a + seed) + .4f * sin((2 * k + 1) * a + seed * 2.3f))
+        val x = p.x - t.y * d; val y = p.y + t.x * d
+        if (i == 0) out.moveTo(x, y) else out.lineTo(x, y)
+    }
+    out.close()
+    return out
+}
+
+/**
+ * Trait à l'encre, plus épais en bas à droite, avec une ombre pleine décalée.
+ */
+private fun Modifier.brush(shape: Shape, w: Dp, shadow: Dp): Modifier = drawWithCache {
+    val s = w.toPx(); val sh = shadow.toPx()
+    val seed = size.width * .013f + size.height * .029f
+    val step = 3.dp.toPx(); val wave = 90.dp.toPx(); val amp = .55.dp.toPx()
+    val base = shape.path(Size(size.width + s * .9f, size.height + s * .9f), this, layoutDirection)
+    val outer = wobble(base, amp, step, wave, seed).apply { translate(Offset(-s * .45f, -s * .45f)) }
+    val iw = size.width - s * 1.15f; val ih = size.height - s * 1.15f
+    val line = Path().apply {
+        fillType = PathFillType.EvenOdd
+        addPath(outer)
+        if (iw > 0 && ih > 0) addPath(wobble(shape.path(Size(iw, ih), this@drawWithCache, layoutDirection), amp * .8f, step, wave * .7f, seed + 2f), Offset(s * .4f, s * .4f))
+    }
+    onDrawWithContent {
+        if (sh > 0) translate(sh * .7f, sh) { drawPath(outer, Ink) }
+        drawContent()
+        drawPath(line, Ink)
+    }
+}
+
+/** Contour du style choisi, rien en sombre. À placer avant `clip`, pour qu'il puisse dépasser. [band] : liseré blanc (BD). */
+internal fun Modifier.inked(shape: Shape, w: Dp = 2.5.dp, shadow: Dp = 4.dp, band: Dp = if (w > 2.dp) 2.5.dp else 0.dp): Modifier = when {
+    Theme.punk -> sticker(shape, w, shadow, band)
+    Theme.ink -> brush(shape, w, shadow)
+    else -> this
+}
+
+/** Trame de points de BD, dense dans le coin en haut à droite et qui s'efface vers le centre. */
+internal fun DrawScope.halftone(color: Color) {
+    val step = 13.dp.toPx(); val reach = size.width * .62f
+    var row = 0
+    var y = 0f
+    while (y < size.height) {
+        var x = size.width - if (row % 2 == 0) 0f else step / 2
+        while (x > 0) {
+            val dx = size.width - x
+            val d = kotlin.math.sqrt(dx * dx + y * y * 1.9f) / reach
+            if (d >= 1f) break
+            drawCircle(color, step * .5f * (1 - d), Offset(x, y))
+            x -= step
+        }
+        y += step * .87f; row++
+    }
+}
+
+/** Fond du style « Dessiné » : papier teinté par la console, un pli net et la trame de points. */
+internal fun DrawScope.calm(tint: Color, dots: Boolean = true, fold: Boolean = true) {
+    drawRect(mix(tint, Color.White, .80f))
+    if (fold) drawPath(Path().apply {
+        moveTo(0f, size.height * .78f); lineTo(size.width, size.height * .52f); lineTo(size.width, size.height); lineTo(0f, size.height); close()
+    }, mix(tint, Color.White, .68f))
+    if (dots) halftone(mix(tint, Color.White, if (fold) .52f else .56f))
+}
+
 /** Bandeau d'une ligne non sélectionnée (la ligne sélectionnée est dessinée par le cadre qui glisse). */
-internal fun Modifier.slab(on: Boolean, i: Int, fill: Color = Ink): Modifier = if (!Theme.ink || on) this else drawBehind {
+internal fun Modifier.slab(on: Boolean, i: Int, fill: Color = Ink): Modifier = if (!Theme.punk || on) this else drawBehind {
     val p = Path().apply { addOutline(CutShape(i).createOutline(size, layoutDirection, this@drawBehind)) }
     if (fill != Ink) translate(3.dp.toPx(), 3.dp.toPx()) { drawPath(p, Ink) }
     drawPath(p, fill)
@@ -132,7 +224,7 @@ internal fun Modifier.slab(on: Boolean, i: Int, fill: Color = Ink): Modifier = i
 }
 
 /** Étoile à pointes inégales qui suit le contour d'un rectangle, dessinée derrière l'élément choisi. */
-internal fun Modifier.burst(on: Boolean, color: Color, reach: Dp = 24.dp): Modifier = if (!on || !Theme.ink) this else drawBehind {
+internal fun Modifier.burst(on: Boolean, color: Color, reach: Dp = 24.dp): Modifier = if (!on || !Theme.punk) this else drawBehind {
     val cx = size.width / 2; val cy = size.height / 2; val n = 22
     val p = Path()
     for (i in 0 until n * 2) {

@@ -6,15 +6,16 @@ Launcher Android pour consoles portables : pensé pour la manette, personnalisab
 - **[Cahier des charges](docs/CAHIER-DES-CHARGES.md)** : la liste des fonctionnalités voulues.
 - **[Prototype interactif](prototype/index.html)** : ouvrir le fichier dans un navigateur. Flèches pour naviguer, Entrée pour valider (maintenir pour modifier), Échap pour revenir, Q / E pour changer de section, O pour les paramètres. Une manette branchée fonctionne aussi.
 
-## Application Android (v0.10)
+## Application Android (v0.11)
 
 Le code est dans `android/` (Kotlin, Jetpack Compose). Pour compiler : installer le SDK Android, puis `cd android && ./gradlew assembleRelease`. L'APK se trouve dans `android/app/build/outputs/apk/release/`. GitHub Actions compile aussi l'APK à chaque modification de `android/` (onglet Actions, artefact `kapsul-apk`).
 
 Captures (générées par `./gradlew testDebugUnitTest`, sans appareil) : [docs/screens](docs/screens).
 
-Nouveautés de la v0.10 :
-- **Style « Dessiné »** (par défaut) : couleurs vives teintées par la console, bandeaux noirs taillés de travers, liserés blancs, titres en lettres découpées, éclats, éclair et trame de BD. Les supports 3D sont en cel shading, détourés comme des autocollants. L'ancien style reste dans Thème > Style de l'interface > Sombre.
-- Polices Barlow Semi Condensed, Anton, Alfa Slab One et Bungee (licence SIL OFL, voir `docs/licences`).
+Nouveautés de la v0.11 :
+- **Trois styles** (Thème > Style de l'interface) : « Dessiné » (par défaut), clair avec un trait à l'encre un peu irrégulier ; « BD », plus nerveux, avec bandeaux taillés, lettres découpées et éclats ; « Sombre », l'apparence d'origine.
+- **Supports 3D en cel shading** dans « Dessiné » et « BD » : ombres en aplats, trait noir et liseré blanc.
+- Polices Balsamiq Sans, Barlow Semi Condensed, Anton, Alfa Slab One et Bungee (licence SIL OFL, voir `docs/licences`).
 
 Nouveautés de la v0.8 :
 - **Le support sur lequel on arrive tourne à 360°**, devant puis derrière (Affichage > Mouvement des supports 3D).

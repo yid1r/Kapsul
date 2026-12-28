@@ -219,7 +219,7 @@ internal fun InsertOverlay(st: LauncherState, g: Game) {
         contentAlignment = Alignment.Center,
     ) {
         val side = minOf(maxWidth, maxHeight)
-        if (Theme.ink) Canvas(Modifier.fillMaxSize()) { comic(tint, accent) }
+        if (Theme.ink) Canvas(Modifier.fillMaxSize()) { if (Theme.punk) comic(tint, accent) else halftone(mix(tint, Color.White, .56f)) }
         Box(Modifier.size(side)) {
             live?.let { l ->
                 Canvas(Modifier.fillMaxSize()) { console(l.model, tint, light) }
@@ -227,7 +227,7 @@ internal fun InsertOverlay(st: LauncherState, g: Game) {
             }
         }
         // Bruitage quand le support est en place.
-        if (Theme.ink) {
+        if (Theme.punk) {
             val pop by animateFloatAsState(if (landed) 1f else 0f, spring(dampingRatio = .45f, stiffness = 900f), label = "clac")
             if (landed) Box(Modifier.align(Alignment.TopEnd).padding(top = side * .12f, end = 28.dp).graphicsLayer { scaleX = pop; scaleY = pop; rotationZ = -9f }.burst(true, accent, 34.dp)) {
                 CutTitle(if (id?.let(Insert3d::isDisc) == true) "Vrrr !" else "Clac !", 44, accent)

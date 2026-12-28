@@ -115,14 +115,14 @@ internal fun SettingsScreen(st: LauncherState) {
         return
     }
     // Le fond reste celui de l'écran principal (dessiné dessous) : une animation continue, sans redémarrer.
-    Box(Modifier.fillMaxSize().background(if (Theme.ink) Color(0x33FFFFFF) else Color(0xC70B0E12)).clickable(enabled = false) {}) {
+    Box(Modifier.fillMaxSize().background(if (Theme.punk) Color(0x33FFFFFF) else if (Theme.ink) Color(0x66FFFFFF) else Color(0xC70B0E12)).clickable(enabled = false) {}) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             // Même hauteur et mêmes marges que la barre du haut : le bouton ← est exactement à la place de l'engrenage.
             Row(TopBarModifier(st), verticalAlignment = Alignment.CenterVertically) {
                 val cat = st.settingsCats[st.setCat]
                 KIcon(if (st.setInRows) cat.icon else "gear", Fg, 26.dp)
                 Spacer(Modifier.width(12.dp))
-                if (Theme.ink) Box(Modifier.weight(1f)) { CutTitle(if (st.setInRows) cat.name else "Paramètres", 22, LocalLook.current.accent) }
+                if (Theme.punk) Box(Modifier.weight(1f)) { CutTitle(if (st.setInRows) cat.name else "Paramètres", 22, LocalLook.current.accent) }
                 else Text(
                     if (st.setInRows) cat.name else "Paramètres", color = Fg, fontWeight = FontWeight.Bold, fontSize = 22.sp,
                     modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -142,7 +142,7 @@ internal fun SettingsScreen(st: LauncherState) {
 
 @Composable
 private fun RoundButton(icon: String, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp).padding(if (Theme.ink) 3.dp else 0.dp).inked(pill(5), 2.5.dp, 2.dp).clip(pill(5)).background(paper(0x22)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(44.dp).padding(if (Theme.punk) 3.dp else 0.dp).inked(pill(5), if (Theme.punk) 2.5.dp else 2.dp, if (Theme.punk) 2.dp else 3.dp).clip(pill(5)).background(paper(0x22)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         KIcon(icon, Fg, 24.dp)
     }
 }
@@ -156,7 +156,7 @@ private fun SettingsCategories(st: LauncherState) {
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             GridCells.Fixed(st.catCols()), state = grid, modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = if (Theme.ink) PaddingValues(8.dp) else PaddingValues(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = if (Theme.punk) PaddingValues(8.dp) else PaddingValues(bottom = 8.dp),
         ) {
             itemsIndexed(st.settingsCats) { i, c ->
                 Column(
@@ -181,7 +181,7 @@ private fun SettingsRows(st: LauncherState) {
     LaunchedEffect(st.setSel, st.setCat) { list.ensureVisible(st.setSel) }
     Box(Modifier.fillMaxSize()) {
         ListFrame(list, st.setSel, soft(14.dp), lk.accent, lk.row(0x1A))
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (Theme.ink) 9.dp else 2.dp), contentPadding = PaddingValues(if (Theme.ink) 6.dp else 0.dp)) {
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (Theme.punk) 9.dp else 2.dp), contentPadding = PaddingValues(if (Theme.punk) 6.dp else 0.dp)) {
             itemsIndexed(rows, key = { i, r -> "${st.setCat}/$i/${r.label}" }) { i, row -> SettingRow(st, row, i) }
         }
     }
@@ -195,8 +195,8 @@ private fun SettingRow(st: LauncherState, row: SRow, i: Int) {
     val labelColor = if (on) lk.onRow else Fg.copy(alpha = .88f)
     if (row is SRow.Header) {
         Text(
-            row.label.uppercase(), color = if (Theme.ink) Color.White else Mute, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp,
-            modifier = Modifier.padding(start = if (Theme.ink) 6.dp else 18.dp, top = 16.dp, bottom = 4.dp).then(if (Theme.ink) Modifier.slab(false, i).padding(horizontal = 14.dp, vertical = 3.dp) else Modifier),
+            row.label.uppercase(), color = if (Theme.punk) Color.White else Mute, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp,
+            modifier = Modifier.padding(start = if (Theme.punk) 6.dp else 18.dp, top = 16.dp, bottom = 4.dp).then(if (Theme.punk) Modifier.slab(false, i).padding(horizontal = 14.dp, vertical = 3.dp) else Modifier),
         )
         return
     }
@@ -406,20 +406,20 @@ internal fun MenuOverlay(st: LauncherState, m: Menu) {
     val lk = LocalLook.current
     val list = rememberLazyListState()
     LaunchedEffect(m, st.menuSel) { list.ensureVisible(st.menuSel) }
-    Box(Modifier.fillMaxSize().background(if (Theme.ink) mix(Color(st.tint()), Ink, .45f).copy(alpha = .86f) else Scrim).clickable { st.menu = null }, contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(if (Theme.punk) mix(Color(st.tint()), Ink, .45f).copy(alpha = .86f) else Scrim).clickable { st.menu = null }, contentAlignment = Alignment.Center) {
         Column(
-            Modifier.padding(14.dp).widthIn(max = 480.dp).fillMaxWidth().then(if (Theme.ink) Modifier.graphicsLayer { rotationZ = -2.2f } else Modifier.background(Sheet, soft(20.dp))).border(1.dp, if (Theme.ink) Color.Transparent else Color(0xFF233041), soft(20.dp))
+            Modifier.padding(14.dp).widthIn(max = 480.dp).fillMaxWidth().then(if (Theme.punk) Modifier.graphicsLayer { rotationZ = -2.2f } else Modifier.inked(soft(20.dp), 3.dp, 7.dp).background(Sheet, soft(20.dp))).border(1.dp, if (Theme.ink) Color.Transparent else Color(0xFF233041), soft(20.dp))
                 .clickable(enabled = false) {}.padding(18.dp),
         ) {
-            if (Theme.ink && m.title.length <= 30) CutTitle(m.title, 25, lk.accent) else Text(m.title, color = if (Theme.ink) Color.White else Fg, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (Theme.punk && m.title.length <= 30) CutTitle(m.title, 25, lk.accent) else Text(m.title, color = if (Theme.punk) Color.White else Fg, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(10.dp))
             Box(Modifier.heightIn(max = 440.dp)) {
                 ListFrame(list, st.menuSel, soft(12.dp), lk.accent, lk.row(0x22))
-                LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(if (Theme.ink) 8.dp else 0.dp), contentPadding = PaddingValues(if (Theme.ink) 7.dp else 0.dp)) {
+                LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(if (Theme.punk) 8.dp else 0.dp), contentPadding = PaddingValues(if (Theme.punk) 7.dp else 0.dp)) {
                     itemsIndexed(m.items) { i, it ->
                         Text(
-                            it.label, color = if (i == st.menuSel) lk.onRow else if (Theme.ink) Color.White else Fg.copy(alpha = .88f), fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.fillMaxWidth().padding(start = if (Theme.ink && i != st.menuSel) (10 + i % 3 * 7).dp else 0.dp).slab(i == st.menuSel, i).clip(soft(12.dp)).clickable { st.touch(i) }.padding(horizontal = if (Theme.ink) 22.dp else 14.dp, vertical = 12.dp),
+                            it.label, color = if (i == st.menuSel) lk.onRow else if (Theme.punk) Color.White else Fg.copy(alpha = .88f), fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.fillMaxWidth().padding(start = if (Theme.punk && i != st.menuSel) (10 + i % 3 * 7).dp else 0.dp).slab(i == st.menuSel, i).clip(soft(12.dp)).clickable { st.touch(i) }.padding(horizontal = if (Theme.punk) 22.dp else 14.dp, vertical = 12.dp),
                         )
                     }
                 }
@@ -466,7 +466,7 @@ internal fun PickerOverlay(st: LauncherState, p: Picker) {
     LaunchedEffect(st.pickSel, items.size) { if (items.isNotEmpty()) grid.ensureVisible(st.pickSel.coerceIn(0, items.lastIndex)) }
     Box(Modifier.fillMaxSize().clickable(enabled = false) {}) {
         val accent = LocalLook.current.accent; val tint = Color(st.tint())
-        if (Theme.ink) Canvas(Modifier.fillMaxSize()) { comic(tint, accent) } else Box(Modifier.fillMaxSize().background(Bg))
+        if (Theme.punk) Canvas(Modifier.fillMaxSize()) { comic(tint, accent) } else Box(Modifier.fillMaxSize().background(Bg))
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = if (st.portrait) 12.dp else 32.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(p.title, color = Fg, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
