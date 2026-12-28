@@ -80,9 +80,13 @@ class ScreensTest {
         press(Act.LONG)
         shot("06-menu-jeu")
         press(Act.B)
-        rule.runOnUiThread { st.coverShape = "cd"; st.gamesLayout = "grid" }
-        shot("07-jaquettes-cd")
-        rule.runOnUiThread { st.coverShape = "box"; st.gamesLayout = "list" }
+        rule.runOnUiThread { st.coverShape = "round"; st.gamesLayout = "grid" }
+        shot("07-jaquettes-rondes")
+        rule.runOnUiThread { st.coverShape = "media" }
+        shot("07b-supports-umd")
+        rule.runOnUiThread { st.open = Shelf.Sys(st.sys("gba")!!); st.game = 0 }
+        shot("07c-supports-cartouches")
+        rule.runOnUiThread { st.coverShape = "box"; st.gamesLayout = "list"; st.open = Shelf.Sys(st.sys("psp")!!) }
         press(Act.B, Act.Y)
         rule.runOnUiThread { st.shelfSel = st.shelves().indexOfFirst { it.id == FAV_ID }; st.input(Act.A) }
         shot("08-dossier-favoris")
@@ -100,6 +104,11 @@ class ScreensTest {
         shot("13-roue-couleurs")
         press(Act.B, Act.B, Act.LEFT, Act.A)
         shot("14-parametres-affichage")
+        rule.runOnUiThread { st.setCat = st.settingsCats.indexOfFirst { it.name == "Sons" }; st.setSel = 0 }
+        shot("14b-parametres-sons")
+        rule.runOnUiThread { st.startRemap() }
+        shot("14c-reconfigurer-touches")
+        rule.runOnUiThread { st.remapStep = null }
         press(Act.START)
         rule.runOnUiThread { st.menuMode = "carousel"; st.cardStyle = "color"; st.bg = "tint"; st.cardShape = "wide"; st.shelfSel = 3 }
         press(Act.LONG)
@@ -171,6 +180,25 @@ class ScreensTest {
             // Disposition Nintendo : les icônes suivent.
             st.layout = "nintendo"
             check(st.nintendoLayout)
+            check(st.actForKey(android.view.KeyEvent.KEYCODE_BUTTON_B) == Act.A)
+            // Touches reconfigurées : A sur la touche L2, le reste gardé.
+            st.startRemap()
+            st.remapKey(android.view.KeyEvent.KEYCODE_BUTTON_L2)
+            repeat(REMAP_ROLES.size - 1) { st.skipRemap() }
+            check(st.remapStep == null)
+            check(st.actForKey(android.view.KeyEvent.KEYCODE_BUTTON_L2) == Act.A) { st.keymap.toString() }
+            check(glyph(st, 'a').first == "L2") { glyph(st, 'a').first }
+            st.resetKeymap()
+            check(st.actForKey(android.view.KeyEvent.KEYCODE_BUTTON_L2) == null)
+            // Déplacement annulé avec B : l'ordre revient.
+            st.section = Section.EMU; st.open = null; st.tab = "consoles"
+            val before = st.systemIds
+            st.shelfSel = 2; st.input(Act.LONG)
+            st.menuSel = st.menu!!.items.indexOfFirst { it.label == "Déplacer" }; st.input(Act.A)
+            st.input(Act.RIGHT); st.input(Act.RIGHT)
+            check(st.systemIds != before)
+            st.input(Act.B)
+            check(st.systemIds == before && st.moving == null)
         }
     }
 

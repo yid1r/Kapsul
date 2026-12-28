@@ -6,18 +6,32 @@ Launcher Android pour consoles portables : pensé pour la manette, personnalisab
 - **[Cahier des charges](docs/CAHIER-DES-CHARGES.md)** : la liste des fonctionnalités voulues.
 - **[Prototype interactif](prototype/index.html)** : ouvrir le fichier dans un navigateur. Flèches pour naviguer, Entrée pour valider (maintenir pour modifier), Échap pour revenir, Q / E pour changer de section, O pour les paramètres. Une manette branchée fonctionne aussi.
 
-## Application Android (v0.4)
+## Application Android (v0.5)
 
 Le code est dans `android/` (Kotlin, Jetpack Compose). Pour compiler : installer le SDK Android, puis `cd android && ./gradlew assembleRelease`. L'APK se trouve dans `android/app/build/outputs/apk/release/`. GitHub Actions compile aussi l'APK à chaque modification de `android/` (onglet Actions, artefact `kapsul-apk`).
 
 Captures (générées par `./gradlew testDebugUnitTest`, sans appareil) : [docs/screens](docs/screens).
+
+Nouveautés de la v0.5 (retour de l'issue #5) :
+- **Paramètres** : le bouton ← est à la place exacte de l'engrenage, plus de ligne « Retour » ni de bouton en haut à gauche. Le fond animé continue sans repartir de zéro. Premier toucher sur un réglage : il est sélectionné ; deuxième toucher : il change. Volumes avec flèches ‹ ›, en glissant le doigt sur la barre ou avec la croix gauche / droite. L'astuce s'affiche en texte normal.
+- **Touches reconfigurables** (Manette > Reconfigurer les touches) : appuyer tour à tour sur la touche voulue pour Valider, Retour, X, Y, L, R et Start. Les icônes affichées suivent, sur les deux écrans.
+- **Recadrage à la manette** : joystick gauche pour déplacer, joystick droit haut / bas pour dézoomer / zoomer, croix gauche / droite ou L / R pour **pivoter**. Boutons « Pivoter » au doigt.
+- **Déplacement** : annulable avec B, en touchant un endroit vide ou avec le retour du téléphone ; l'ordre d'avant revient.
+- **Créer une plateforme** : son nom, puis l'émulateur, puis le dossier des jeux (sélecteur de fichiers, comme les autres). Tous les fichiers du dossier sont pris, sauf si des types sont choisis ensuite. La liste des jeux s'ouvre directement.
+- **Case +** à la fin des jeux de chaque plateforme : chercher les nouveaux jeux ou changer de dossier (jeux Android : choisir les applis). Les nouveaux jeux sont aussi cherchés à l'ouverture de la plateforme.
+- **Couleurs** : les mêmes couleurs prédéfinies (avec le noir) pour la couleur principale, le texte, les plateformes et les dossiers, au-dessus de la roue des couleurs (X / Y à la manette).
+- **Formes homogènes** : consoles en carré, carré arrondi ou **rond** (Affichage > Forme des consoles), y compris en mode PSP, sans clignotement. Jeux en **Jaquette** (format de boîte propre à chaque console : DS, SNES, PSP…, et cadre ajusté à l'image téléchargée), **Support** (cartouche, CD ou UMD selon la console), carré arrondi, carré ou rond.
+- **Noms en texte ou en logo** (Affichage > Noms des plateformes et des jeux). Le logo se choisit par « Nom en image (logo) » dans le menu.
+- **Fond d'écran** toujours cadré pour l'écran à l'horizontale, même choisi en portrait.
+- **Applis** : toucher ailleurs que la barre de recherche ferme le clavier ; le cadre de sélection suit sans aucun retard et ne passe plus sur la barre.
+- Plus de « … » à la fin des options.
 
 Nouveautés de la v0.4 (retour de l'issue #4) :
 - **Images** : le changement d'image (jaquette, carte, fond) fonctionne de nouveau, avec un **recadrage** (glisser et pincer, ou croix et L / R) ou « Image entière ». Chaque console, dossier et jeu peut avoir sa **jaquette ou image de carte**, son **logo** (remplace le nom) et son **propre fond d'écran** (appui long > Fond d'écran…).
 - **Bouton +** à la fin des consoles (ajouter ou créer une plateforme), dans les dossiers (ajouter des applis ou des jeux, plateforme par plateforme) et à l'accueil (appli, console, jeu, dossier, **widget**, **image ou GIF**, raccourcis Wi-Fi / Bluetooth / Reprendre…). Tout se retire par X ou appui long, y compris « Reprendre ». Widgets et images ont une taille réglable.
 - **« Autre appli… »** pour l'émulateur ouvre un sélecteur d'applis avec recherche. Le lancement direct est géré pour melonDS (stable et nightly), DraStic, PPSSPP, Dolphin, DuckStation, AetherSX2, Citra / Azahar / Lime3DS, Flycast, Mupen64Plus et Yaba Sanshiro : appuyer sur un jeu ne propose plus d'autres applis.
 - **Navigation au doigt** : carrousels (consoles et jeux) qui défilent librement avec élan, gestes rapides dans les listes, et le cadre de sélection suit l'élément pendant le défilement.
-- **Jeux** : Liste, Grille ou **Carrousel** (Y pour changer). Format des jaquettes au choix : boîte, carré ou **CD**. Fiche du jeu à côté de la liste désactivable.
+- **Jeux** : Liste, Grille ou **Carrousel** (Y pour changer). Format des jaquettes au choix : boîte, carré ou **CD** (rond). Fiche du jeu à côté de la liste désactivable.
 - **Moins d'infos** : plus de fabricant, de nombre de jeux ni d'émulateur sur les cartes ; elles restent sur l'écran 2.
 - **Paramètres** : d'abord les grandes sections en grosses tuiles, puis leurs réglages en pleine largeur avec « Retour » en bas (adapté aux petits écrans 4:3). Icône d'engrenage à la place du mot, onglets en icônes, texte ou les deux (maison, manette, carré).
 - **Thème** : couleur principale et **couleur du texte** clairement nommées, **taille du texte**, fond d'écran choisi dans une liste (teinte, nuit, carreaux, points, image, **vidéo**) avec **aperçu** sans quitter les paramètres. Les options « animations fluides » et « fond animé » sont retirées (toujours fluides, fonds animés directement dans la liste).

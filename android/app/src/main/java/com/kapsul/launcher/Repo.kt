@@ -221,8 +221,11 @@ object Repo {
 
     private val IMAGE_EXT = setOf("png", "jpg", "jpeg", "webp")
 
-    fun scanRoms(ctx: Context, tree: Uri, exts: Set<String>): List<Rom> {
-        val root = DocumentFile.fromTreeUri(ctx, tree) ?: return emptyList()
+    private val SKIP_EXT = setOf("txt", "nfo", "xml", "dat", "srm", "sav", "state", "cfg", "ini", "json", "db", "pdf", "md", "log", "mp3", "ogg", "wav", "mp4", "")
+
+    /** Jeux du dossier, ou null si le dossier ne peut pas être lu (accès perdu, carte SD retirée). */
+    fun scanRoms(ctx: Context, tree: Uri, exts: Set<String>): List<Rom>? {
+        val root = runCatching { DocumentFile.fromTreeUri(ctx, tree) }.getOrNull()?.takeIf { runCatching { it.canRead() }.getOrDefault(false) } ?: return null
         val found = mutableListOf<Pair<String, DocumentFile>>()
         val images = HashMap<String, Uri>()
         fun walk(dir: DocumentFile, depth: Int) {
@@ -233,9 +236,11 @@ object Repo {
                 }
                 val n = f.name ?: continue
                 val ext = n.substringAfterLast('.', "").lowercase()
-                when (ext) {
-                    in exts -> found += n to f
-                    in IMAGE_EXT -> images.putIfAbsent(n.substringBeforeLast('.').lowercase(), f.uri)
+                when {
+                    ext in IMAGE_EXT -> images.putIfAbsent(n.substringBeforeLast('.').lowercase(), f.uri)
+                    ext in exts -> found += n to f
+                    // Aucune extension donnée (plateforme personnalisée) : tous les fichiers sauf textes et sauvegardes.
+                    exts.isEmpty() && !n.startsWith(".") && ext !in SKIP_EXT -> found += n to f
                 }
             }
         }

@@ -8,7 +8,10 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
+import androidx.compose.ui.geometry.Offset
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -163,13 +166,28 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = handleKey(event)
 
+    /** Joysticks : utilisés directement par le recadrage ; ailleurs, Android les change en croix. */
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        val joystick = event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE
+        if (!joystick || state.crop == null) return super.dispatchGenericMotionEvent(event)
+        state.stickL = Offset(event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y))
+        state.stickR = Offset(event.getAxisValue(MotionEvent.AXIS_Z), event.getAxisValue(MotionEvent.AXIS_RZ))
+        // La croix de certaines manettes passe par ces axes : on la laisse devenir des touches.
+        val hat = event.getAxisValue(MotionEvent.AXIS_HAT_X) != 0f || event.getAxisValue(MotionEvent.AXIS_HAT_Y) != 0f
+        return if (hat) super.dispatchGenericMotionEvent(event) else true
+    }
+
     private fun handleKey(event: KeyEvent): Boolean {
         val code = event.keyCode
+        // Reconfiguration des touches : la touche relâchée prend le rôle demandé.
+        if (state.remapStep != null) {
+            if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) return super.dispatchKeyEvent(event)
+            if (event.action == KeyEvent.ACTION_UP) state.remapKey(code)
+            return true
+        }
         if (state.searchFocused || state.textFocused) {
-            val ok = if (state.nintendoLayout) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
-            val ko = if (state.nintendoLayout) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
-            val enter = code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER || code == ok
-            val back = code == KeyEvent.KEYCODE_BACK || code == ko || code == KeyEvent.KEYCODE_ESCAPE
+            val enter = code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER || code == state.keyFor("a")
+            val back = code == KeyEvent.KEYCODE_BACK || code == state.keyFor("b") || code == KeyEvent.KEYCODE_ESCAPE
             val down = code == KeyEvent.KEYCODE_DPAD_DOWN && state.searchFocused
             if (!enter && !back && !down) return super.dispatchKeyEvent(event)
             if (event.action == KeyEvent.ACTION_UP) {
@@ -178,26 +196,7 @@ class MainActivity : ComponentActivity() {
             }
             return true
         }
-        // Disposition Nintendo : A à droite, B en bas, X en haut, Y à gauche (Android nomme les touches par position Xbox).
-        val n = state.nintendoLayout
-        val confirm = if (n) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
-        val cancel = if (n) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
-        val xKey = if (n) KeyEvent.KEYCODE_BUTTON_Y else KeyEvent.KEYCODE_BUTTON_X
-        val yKey = if (n) KeyEvent.KEYCODE_BUTTON_X else KeyEvent.KEYCODE_BUTTON_Y
-        val act = when (code) {
-            KeyEvent.KEYCODE_DPAD_UP -> Act.UP
-            KeyEvent.KEYCODE_DPAD_DOWN -> Act.DOWN
-            KeyEvent.KEYCODE_DPAD_LEFT -> Act.LEFT
-            KeyEvent.KEYCODE_DPAD_RIGHT -> Act.RIGHT
-            confirm, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> Act.A
-            cancel, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> Act.B
-            xKey, KeyEvent.KEYCODE_X -> Act.X
-            yKey, KeyEvent.KEYCODE_Y -> Act.Y
-            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_Q -> Act.L
-            KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_E -> Act.R
-            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_O -> Act.START
-            else -> return super.dispatchKeyEvent(event)
-        }
+        val act = state.actForKey(code) ?: return super.dispatchKeyEvent(event)
         if (act == Act.A) {
             // Valider au relâchement ; maintenu 550 ms = menu de l'élément.
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {

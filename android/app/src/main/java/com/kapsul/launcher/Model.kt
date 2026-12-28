@@ -193,3 +193,42 @@ class ColorPick(val title: String, val initial: Long, val ok: (Long) -> Unit)
 enum class Section(val label: String) { HOME("Accueil"), EMU("Émulateurs"), APPS("Applis") }
 
 enum class Act { UP, DOWN, LEFT, RIGHT, A, B, X, Y, L, R, START, LONG }
+
+/** Support d'un jeu, pour le format « Support » des jaquettes. */
+enum class Media { CART, DISC, UMD, CARD }
+
+fun mediaOf(sysId: String?): Media = when (sysId) {
+    "psx", "ps2", "gc", "dc", "saturn", "segacd", "amiga", "dos" -> Media.DISC
+    "psp" -> Media.UMD
+    "vita", ANDROID_ID, null -> Media.CARD
+    else -> Media.CART
+}
+
+/** Largeur / hauteur de la boîte d'un jeu de cette console (format le plus courant des jaquettes). */
+fun boxRatio(sysId: String?): Float = when (sysId) {
+    "psp", "vita" -> .58f
+    "ps2", "gc", "md", "32x" -> .71f
+    "nds" -> .9f
+    "3ds" -> .86f
+    "snes", "n64" -> 1.38f
+    "nes", "a2600", "a7800", "coleco", "intv", "sms" -> .72f
+    "gba", "gb", "gbc", "ngp", "ws", "vb", "gg", "lynx", "psx", "dc", "saturn", "segacd", ANDROID_ID -> 1f
+    "pce" -> .86f
+    else -> .75f
+}
+
+/** Largeur / hauteur du support (cartouche, disque, UMD) de cette console. */
+fun mediaRatio(sysId: String?): Float = when (mediaOf(sysId)) {
+    Media.DISC -> 1f
+    Media.UMD -> .9f
+    Media.CARD -> .85f
+    Media.CART -> when (sysId) {
+        "gba", "lynx" -> 1.6f
+        "snes", "gg", "msx", "ws" -> 1.3f
+        "n64", "nds", "3ds", "a2600" -> 1.12f
+        "gb", "gbc", "ngp", "vb" -> .88f
+        "nes", "md", "32x", "sms", "neogeo", "intv" -> .8f
+        "pce" -> .72f
+        else -> 1f
+    }
+}
