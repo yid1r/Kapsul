@@ -28,9 +28,9 @@ class ScreensTest {
 
     private val st get() = Kapsul.state!!
 
-    private fun shot(name: String) {
+    private fun shot(name: String, settle: Int = 3) {
         rule.mainClock.autoAdvance = false
-        repeat(3) {
+        repeat(settle) {
             rule.mainClock.advanceTimeBy(400)
             org.robolectric.shadows.ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
@@ -86,8 +86,8 @@ class ScreensTest {
             rule.mainClock.autoAdvance = false
             rule.runOnUiThread { st.inserting = st.gamesOf(st.sys(sys)!!)[i] }
             repeat(12) { rule.mainClock.advanceTimeBy(30); Thread.sleep(120); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
-            shot("23-insertion-$sys")
-            rule.runOnUiThread { st.inserting = null }
+            shot("23-insertion-$sys", settle = 0)
+            rule.runOnUiThread { st.inserting = null; st.menu = null; st.toast = null }
         }
     }
 
