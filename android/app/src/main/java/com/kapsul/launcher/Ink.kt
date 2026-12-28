@@ -147,8 +147,13 @@ internal fun Modifier.burst(on: Boolean, color: Color, reach: Dp = 24.dp): Modif
     drawPath(p, Ink, style = Stroke(5.dp.toPx())); drawPath(p, color)
 }
 
-/** Couleur vive et assez claire pour porter du texte noir. */
-internal fun vivid(c: Color): Color { var t = .18f; var r = mix(c, Color.White, t); while (r.luminance() < .34f && t < .8f) { t += .06f; r = mix(c, Color.White, t) }; return r }
+/** Couleur vive et assez claire pour porter du texte noir. Un gris devient turquoise : le style n'a pas de fond terne. */
+internal fun vivid(tint: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.RGBToHSV((tint.red * 255).toInt(), (tint.green * 255).toInt(), (tint.blue * 255).toInt(), hsv)
+    val c = if (hsv[1] < .22f) Color(0xFF1FC7B6) else Color.hsv(hsv[0], max(hsv[1], .78f), max(hsv[2], .95f))
+    var t = .06f; var r = mix(c, Color.White, t); while (r.luminance() < .34f && t < .8f) { t += .06f; r = mix(c, Color.White, t) }; return r
+}
 
 private fun DrawScope.star(c: Offset, r: Float, points: Int, inner: Float, turn: Float, color: Color, line: Float = 0f) {
     val p = Path()
@@ -196,7 +201,6 @@ internal fun DrawScope.comic(tint: Color, accent: Color, rays: Boolean = true) {
         lineTo(w + 9f, h * .80f); lineTo(w * .56f, h * .925f); lineTo(w * .585f, h * .865f); lineTo(w * .235f, h * .935f); lineTo(w * .26f, h * .875f); lineTo(-9f, h * .97f); close()
     }
     drawPath(bolt, Ink, style = Stroke(7.dp.toPx())); drawPath(bolt, accent)
-    star(Offset(w * .06f, h * .73f), u * .035f, 5, .42f, -.3f, Ink)
     star(Offset(w * .72f, h * .70f), u * .028f, 5, .42f, .5f, Ink)
 }
 

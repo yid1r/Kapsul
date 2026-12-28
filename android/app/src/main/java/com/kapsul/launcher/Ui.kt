@@ -806,7 +806,7 @@ internal fun Tile(label: String, selected: Boolean, onClick: () -> Unit, onLong:
                 .combinedClickable(onClick = onClick, onLongClick = onLong),
             contentAlignment = Alignment.Center,
         ) { content() }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(if (Theme.ink) 12.dp else 6.dp))
         Text(label, color = if (selected || Theme.ink) Fg else Mute, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
@@ -1130,7 +1130,10 @@ private fun Xmb(st: LauncherState) {
                     Spacer(Modifier.width(16.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (on) GameTitle(st, g, 19, 54.dp)
-                        else Text(g.title, color = Fg, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        else Text(
+                            g.title, color = if (Theme.ink) Color.White else Fg, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = if (Theme.ink) Modifier.slab(false, i).padding(horizontal = 14.dp, vertical = 5.dp) else Modifier,
+                        )
                         if (st.isFav(g.key)) Text("  ★", color = if (Theme.ink) Ink else lk.accent, fontSize = 14.sp)
                     }
                 }

@@ -111,7 +111,8 @@ object Camera3d {
     private val TAN = tan(8f * PI.toFloat() / 180f)
     const val REST = -24f
     const val TILT = 7f
-    private const val MARGIN = 1.10f
+    /** Air autour de l'objet, pour le trait et le liseré. */
+    const val MARGIN = 1.10f
 
     /** Angle à l'instant [t] (secondes). Part toujours de la position de repos. */
     fun angle(mode: String, t: Float): Float = when (mode) {

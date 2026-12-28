@@ -156,7 +156,7 @@ private fun SettingsCategories(st: LauncherState) {
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             GridCells.Fixed(st.catCols()), state = grid, modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = if (Theme.ink) PaddingValues(8.dp) else PaddingValues(bottom = 8.dp),
         ) {
             itemsIndexed(st.settingsCats) { i, c ->
                 Column(
@@ -195,15 +195,15 @@ private fun SettingRow(st: LauncherState, row: SRow, i: Int) {
     val labelColor = if (on) lk.onRow else Fg.copy(alpha = .88f)
     if (row is SRow.Header) {
         Text(
-            row.label.uppercase(), color = Mute, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp,
-            modifier = Modifier.padding(start = 18.dp, top = 16.dp, bottom = 4.dp),
+            row.label.uppercase(), color = if (Theme.ink) Color.White else Mute, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp,
+            modifier = Modifier.padding(start = if (Theme.ink) 6.dp else 18.dp, top = 16.dp, bottom = 4.dp).then(if (Theme.ink) Modifier.slab(false, i).padding(horizontal = 14.dp, vertical = 3.dp) else Modifier),
         )
         return
     }
     if (row is SRow.Note) {
         Text(
             row.label + " : " + row.text, color = Mute, fontSize = 14.sp, lineHeight = 19.sp,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().slab(false, i, Color.White).padding(horizontal = 18.dp, vertical = 12.dp),
         )
         return
     }

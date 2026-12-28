@@ -37,8 +37,9 @@ class Stage3dTest {
             for (y in 0 until h) for (x in 0 until 200) {
                 val c = b.getPixel(x, y)
                 if (Color.alpha(c) > 100) filled++
-                val inLabel = y > m.label.top * h && y < m.label.bottom * h && x > m.label.left * 200 && x < m.label.right * 200
-                val up = if (y < ((m.label.top + m.label.bottom) / 2 * h)) 1 else -1
+                val lx = 100 + (x - 100) * Camera3d.MARGIN; val ly = h / 2 + (y - h / 2) * Camera3d.MARGIN
+                val inLabel = ly > m.label.top * h && ly < m.label.bottom * h && lx > m.label.left * 200 && lx < m.label.right * 200
+                val up = if (ly < ((m.label.top + m.label.bottom) / 2 * h)) 1 else -1
                 if (inLabel && Color.red(c) > 120 && Color.red(c) - Color.blue(c) > 50 && Color.red(c) - Color.green(c) > 50) redUp += up
                 if (inLabel && Color.blue(c) > 120 && Color.blue(c) - Color.red(c) > 50) blueUp += up
             }
