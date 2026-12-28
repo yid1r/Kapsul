@@ -82,6 +82,9 @@ class ScreensTest {
     fun insertion() {
         // Sans OpenGL ici : on voit la console dessinée, pas le support.
         sampleData()
+        val m = Stage3d.model(rule.activity, "gba")!!
+        kotlinx.coroutines.runBlocking { Stage3d.snapshot(m, LabelArt.make(m, null, false, "Test"), 40, 30, "still") }
+        org.junit.Assume.assumeTrue("OpenGL simulé", Stage3d.failed)
         for ((sys, i) in listOf("gba" to 1, "psp" to 0)) {
             rule.mainClock.autoAdvance = false
             rule.runOnUiThread { st.inserting = st.gamesOf(st.sys(sys)!!)[i] }

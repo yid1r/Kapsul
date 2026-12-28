@@ -220,7 +220,7 @@ internal fun InsertOverlay(st: LauncherState, g: Game) {
         Box(Modifier.size(side)) {
             live?.let { l ->
                 Canvas(Modifier.fillMaxSize()) { console(l.model, tint, light) }
-                key(l) { AndroidView({ LiveView(it, l) { shown = true } }, Modifier.fillMaxSize()) }
+                if (!Stage3d.failed) key(l) { AndroidView({ LiveView(it, l) { shown = true } }, Modifier.fillMaxSize()) }
             }
         }
         Text(g.title, color = Fg, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp))
