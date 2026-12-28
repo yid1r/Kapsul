@@ -83,7 +83,7 @@ object Stage3d {
         config = config(4) ?: config(0)
         check(config != null, "eglChooseConfig")
         context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0)
-        check(context != null && context != EGL14.EGL_NO_CONTEXT, "eglCreateContext")
+        check(context != EGL14.EGL_NO_CONTEXT, "eglCreateContext")
         idle = pbuffer(1, 1)
         current(idle)
         program = Program(link())

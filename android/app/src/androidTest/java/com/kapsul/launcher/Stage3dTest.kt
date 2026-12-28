@@ -38,8 +38,8 @@ class Stage3dTest {
                 val c = b.getPixel(x, y)
                 if (Color.alpha(c) > 100) filled++
                 val up = if (y < ((m.label.top + m.label.bottom) / 2 * h)) 1 else -1
-                if (Color.red(c) > 120 && Color.blue(c) < 90 && Color.green(c) < 90) redUp += up
-                if (Color.blue(c) > 120 && Color.red(c) < 90 && Color.green(c) < 90) blueUp += up
+                if (Color.red(c) > 120 && Color.red(c) - Color.blue(c) > 50) redUp += up
+                if (Color.blue(c) > 120 && Color.blue(c) - Color.red(c) > 50) blueUp += up
             }
             assertTrue("${m.id} rempli à ${filled * 100 / (200 * h)} %", filled > 200 * h * .4)
             assertEquals("${m.id} coin transparent", 0, Color.alpha(b.getPixel(0, h - 1)))
