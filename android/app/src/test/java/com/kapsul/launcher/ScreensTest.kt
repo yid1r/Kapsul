@@ -79,6 +79,15 @@ class ScreensTest {
     private fun press(vararg acts: Act) = acts.forEach { a -> rule.runOnUiThread { st.input(a) }; rule.mainClock.advanceTimeBy(400) }
 
     @Test
+    fun styleSombre() {
+        sampleData()
+        rule.runOnUiThread { st.look = "dark"; Theme.ink = false; st.section = Section.EMU; st.shelfSel = 1 }
+        shot("s1-sombre-carrousel")
+        press(Act.A); shot("s2-sombre-jeux")
+        rule.runOnUiThread { Theme.ink = true }
+    }
+
+    @Test
     fun screens() {
         sampleData()
         shot("01-carrousel")

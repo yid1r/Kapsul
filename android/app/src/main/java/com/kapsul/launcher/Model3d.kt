@@ -278,6 +278,7 @@ attribute vec3 aNor;
 attribute vec2 aUv;
 uniform mat4 uMvp;
 uniform mat4 uRot;
+uniform vec2 uShift;
 varying vec3 vNor;
 varying vec3 vPos;
 varying vec2 vUv;
@@ -286,6 +287,7 @@ void main() {
   vPos = (uRot * vec4(aPos, 1.0)).xyz;
   vUv = aUv;
   gl_Position = uMvp * vec4(aPos, 1.0);
+  gl_Position.xy += uShift * gl_Position.w;
 }
 """
     const val FRAGMENT = """
@@ -294,6 +296,8 @@ uniform vec4 uColor;
 uniform float uMetal;
 uniform float uRough;
 uniform float uTextured;
+uniform float uToon;
+uniform vec4 uFlat;
 uniform float uDistance;
 uniform sampler2D uTex;
 varying vec3 vNor;
@@ -308,6 +312,7 @@ vec3 studio(vec3 d, float r) {
   return c + vec3(1.5, 1.45, 1.38) * key * (1.0 - r * 0.6) + vec3(0.45, 0.52, 0.65) * rim * (1.0 - r * 0.6);
 }
 void main() {
+  if (uToon > 1.5) { gl_FragColor = uFlat; return; }
   vec3 v = normalize(vec3(0.0, 0.0, uDistance) - vPos);
   vec3 n = normalize(vNor);
   if (dot(n, v) < 0.0) n = -n;
@@ -315,6 +320,21 @@ void main() {
   if (uTextured > 0.5) {
     vec4 t = texture2D(uTex, vUv);
     base.rgb = mix(base.rgb, pow(t.rgb, vec3(2.2)), t.a);
+  }
+  if (uToon > 0.5) {
+    // Style dessiné : trois tons nets et un éclat franc.
+    base.rgb = base.rgb * 0.92 + 0.03;
+    float l = dot(n, normalize(vec3(-0.40, 0.55, 0.80)));
+    float tone = l > 0.62 ? 1.0 : (l > 0.28 ? 0.66 : 0.36);
+    vec3 c = base.rgb * mix(vec3(0.80, 0.84, 1.10), vec3(1.0), tone) * tone;
+    vec3 r = reflect(-v, n);
+    if (uMetal > 0.5) c = base.rgb * (r.y + r.x * 0.6 > 0.25 ? 1.0 : (r.y > -0.45 ? 0.72 : 0.42));
+    float shine = step(0.93, dot(r, normalize(vec3(-0.50, 0.55, 0.67)))) * step(uRough, 0.6);
+    c = mix(c, vec3(1.0), shine * 0.55);
+    float a = clamp(base.a + shine * 0.4, 0.0, 1.0);
+    c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+    gl_FragColor = vec4(c * a, a);
+    return;
   }
   float key = max(dot(n, normalize(vec3(-0.45, 0.62, 0.80))), 0.0);
   float fill = max(dot(n, normalize(vec3(0.70, 0.10, 0.70))), 0.0);

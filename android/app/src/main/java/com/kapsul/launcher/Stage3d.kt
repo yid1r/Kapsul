@@ -66,6 +66,7 @@ object Stage3d {
         val mvp = GLES20.glGetUniformLocation(id, "uMvp"); val rot = GLES20.glGetUniformLocation(id, "uRot"); val distance = GLES20.glGetUniformLocation(id, "uDistance")
         val color = GLES20.glGetUniformLocation(id, "uColor"); val metal = GLES20.glGetUniformLocation(id, "uMetal"); val rough = GLES20.glGetUniformLocation(id, "uRough")
         val textured = GLES20.glGetUniformLocation(id, "uTextured")
+        val shift = GLES20.glGetUniformLocation(id, "uShift"); val toon = GLES20.glGetUniformLocation(id, "uToon"); val flat = GLES20.glGetUniformLocation(id, "uFlat")
     }
 
     private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
@@ -193,8 +194,29 @@ object Stage3d {
         GLES20.glUniform1f(p.distance, d)
         val front = rot[10] >= 0
         val (glass, solid) = m.parts.indices.partition { m.parts[it].blend }
+        val ink = Theme.ink
+        GLES20.glUniform1f(p.toon, if (ink) 1f else 0f)
+        GLES20.glUniform2f(p.shift, 0f, 0f)
+        if (ink) {
+            // Silhouette à l'encre : l'objet entier, décalé tout autour, puis l'intérieur effacé (coques translucides).
+            GLES20.glDisable(GLES20.GL_BLEND); GLES20.glDepthMask(false); GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+            val px = (minOf(w, h) * .013f).coerceIn(1.5f, 7f)
+            m.parts.indices.forEach { outline(m, g, it, px, w, h) }
+            GLES20.glUniform1f(p.toon, 2f); GLES20.glUniform4f(p.flat, 0f, 0f, 0f, 0f)
+            m.parts.indices.forEach { mesh(m, g, it) }
+            GLES20.glUniform1f(p.toon, 1f)
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        }
         for (i in solid + glass.sortedBy { if (front) m.parts[it].z else -m.parts[it].z }) {
             val part = m.parts[i]
+            if (ink && part.label && front) {
+                // Liseré autour de l'étiquette, posé juste devant la coque.
+                GLES20.glDisable(GLES20.GL_BLEND); GLES20.glDepthMask(false)
+                GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL); GLES20.glPolygonOffset(-1f, -4f)
+                outline(m, g, i, (minOf(w, h) * .008f).coerceIn(1f, 4f), w, h)
+                GLES20.glPolygonOffset(-2f, -8f)
+                GLES20.glUniform1f(p.toon, 1f)
+            }
             if (part.blend) GLES20.glEnable(GLES20.GL_BLEND) else GLES20.glDisable(GLES20.GL_BLEND)
             GLES20.glDepthMask(!part.blend)
             val tex = if (part.label) label else if (part.textured) g.texture else 0
@@ -203,15 +225,33 @@ object Stage3d {
             GLES20.glUniform4fv(p.color, 1, part.color, 0)
             GLES20.glUniform1f(p.metal, part.metallic)
             GLES20.glUniform1f(p.rough, part.roughness)
-            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, g.buffers[i * 2])
-            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, g.buffers[i * 2 + 1])
-            for ((slot, size, offset) in ATTRS) {
-                GLES20.glEnableVertexAttribArray(slot)
-                GLES20.glVertexAttribPointer(slot, size, GLES20.GL_FLOAT, false, 32, offset)
-            }
-            GLES20.glDrawElements(GLES20.GL_TRIANGLES, part.indices.size, GLES20.GL_UNSIGNED_SHORT, 0)
+            mesh(m, g, i)
+            GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
         }
         if (pose.clip) GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+    }
+
+    private fun mesh(m: Model3d, g: Gpu, i: Int) {
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, g.buffers[i * 2])
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, g.buffers[i * 2 + 1])
+        for ((slot, size, offset) in ATTRS) {
+            GLES20.glEnableVertexAttribArray(slot)
+            GLES20.glVertexAttribPointer(slot, size, GLES20.GL_FLOAT, false, 32, offset)
+        }
+        GLES20.glDrawElements(GLES20.GL_TRIANGLES, m.parts[i].indices.size, GLES20.GL_UNSIGNED_SHORT, 0)
+    }
+
+    /** Le morceau [i] en encre, décalé de [px] pixels dans huit directions. */
+    private fun outline(m: Model3d, g: Gpu, i: Int, px: Float, w: Int, h: Int) {
+        val p = program!!
+        GLES20.glUniform1f(p.toon, 2f)
+        GLES20.glUniform4f(p.flat, .114f, .106f, .18f, 1f)
+        for (k in 0 until 8) {
+            val a = k * Math.PI / 4
+            GLES20.glUniform2f(p.shift, (Math.cos(a) * px * 2 / w).toFloat(), (Math.sin(a) * px * 2 / h).toFloat())
+            mesh(m, g, i)
+        }
+        GLES20.glUniform2f(p.shift, 0f, 0f)
     }
 
     private val ATTRS = listOf(Triple(0, 3, 0), Triple(1, 3, 12), Triple(2, 2, 24))

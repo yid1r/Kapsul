@@ -43,6 +43,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -98,10 +99,6 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** Fond des fenêtres par-dessus l'écran. */
-private val Sheet = Color(0xFF121821)
-private val Scrim = Color(0xCC05070A)
-
 // ===================================================================================
 // Paramètres : d'abord les grandes sections, puis les réglages de la section choisie
 // ===================================================================================
@@ -111,13 +108,13 @@ internal fun SettingsScreen(st: LauncherState) {
         Box(Modifier.fillMaxSize().clickable { st.previewBg = false }, contentAlignment = Alignment.BottomCenter) {
             Text(
                 "Aperçu du fond · toucher ou appuyer sur un bouton pour revenir", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 28.dp).background(Color(0xCC0D1117), CircleShape).padding(horizontal = 18.dp, vertical = 10.dp),
+                modifier = Modifier.padding(bottom = 28.dp).inked(CircleShape).background(if (Theme.ink) Color.White else Color(0xCC0D1117), CircleShape).padding(horizontal = 18.dp, vertical = 10.dp),
             )
         }
         return
     }
     // Le fond reste celui de l'écran principal (dessiné dessous) : une animation continue, sans redémarrer.
-    Box(Modifier.fillMaxSize().background(Color(0xC70B0E12)).clickable(enabled = false) {}) {
+    Box(Modifier.fillMaxSize().background(if (Theme.ink) Color(0x66FFFFFF) else Color(0xC70B0E12)).clickable(enabled = false) {}) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             // Même hauteur et mêmes marges que la barre du haut : le bouton ← est exactement à la place de l'engrenage.
             Row(TopBarModifier(st), verticalAlignment = Alignment.CenterVertically) {
@@ -143,7 +140,7 @@ internal fun SettingsScreen(st: LauncherState) {
 
 @Composable
 private fun RoundButton(icon: String, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x22FFFFFF)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(44.dp).inked(CircleShape, 2.dp, 3.dp).clip(CircleShape).background(paper(0x22)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         KIcon(icon, Fg, 24.dp)
     }
 }
@@ -161,16 +158,16 @@ private fun SettingsCategories(st: LauncherState) {
         ) {
             itemsIndexed(st.settingsCats) { i, c ->
                 Column(
-                    Modifier.fillMaxWidth().aspectRatio(1.35f).clip(shape).background(Color(0x14FFFFFF)).clickable { st.touch(i) }.padding(12.dp),
+                    Modifier.fillMaxWidth().aspectRatio(1.35f).inked(shape, 2.5.dp, 5.dp).clip(shape).background(if (Theme.ink && i == st.setCat) lk.accent else paper(0x14)).clickable { st.touch(i) }.padding(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    KIcon(c.icon, if (i == st.setCat) lk.accent else Fg, 44.dp)
+                    KIcon(c.icon, if (i == st.setCat) lk.value else Fg, 44.dp)
                     Spacer(Modifier.height(10.dp))
-                    Text(c.name, color = Fg, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
+                    Text(c.name, color = if (Theme.ink && i == st.setCat) lk.onRow else Fg, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
                 }
             }
         }
-        GridFrame(grid, st.setCat, shape, lk.accent, Color(0x14FFFFFF))
+        GridFrame(grid, st.setCat, shape, lk.accent, tone(if (Theme.ink) 0 else 0x14))
     }
 }
 
@@ -181,7 +178,7 @@ private fun SettingsRows(st: LauncherState) {
     val rows = st.settingsRows
     LaunchedEffect(st.setSel, st.setCat) { list.ensureVisible(st.setSel) }
     Box(Modifier.fillMaxSize()) {
-        ListFrame(list, st.setSel, RoundedCornerShape(14.dp), lk.accent, Color(0x1AFFFFFF))
+        ListFrame(list, st.setSel, RoundedCornerShape(14.dp), lk.accent, lk.row(0x1A))
         LazyColumn(state = list, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             itemsIndexed(rows, key = { i, r -> "${st.setCat}/$i/${r.label}" }) { i, row -> SettingRow(st, row, i) }
         }
@@ -193,7 +190,7 @@ private fun SettingsRows(st: LauncherState) {
 private fun SettingRow(st: LauncherState, row: SRow, i: Int) {
     val lk = LocalLook.current
     val on = i == st.setSel
-    val labelColor = if (on) Color.White else Fg.copy(alpha = .88f)
+    val labelColor = if (on) lk.onRow else Fg.copy(alpha = .88f)
     if (row is SRow.Header) {
         Text(
             row.label.uppercase(), color = Mute, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp,
@@ -220,7 +217,7 @@ private fun SettingRow(st: LauncherState, row: SRow, i: Int) {
     Row(tap, verticalAlignment = Alignment.CenterVertically) {
         if (row is SRow.Opt) {
             val sel = row.selected()
-            Box(Modifier.size(22.dp).border(2.dp, if (sel) lk.accent else Mute, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(22.dp).border(2.dp, if (sel) (if (Theme.ink) (if (on) lk.onRow else Ink) else lk.accent) else Mute, CircleShape), contentAlignment = Alignment.Center) {
                 if (sel) Box(Modifier.size(11.dp).background(lk.accent, CircleShape))
             }
             Spacer(Modifier.width(14.dp))
@@ -228,18 +225,18 @@ private fun SettingRow(st: LauncherState, row: SRow, i: Int) {
         Text(row.label, color = labelColor, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         when (row) {
             is SRow.Choice -> Text(
-                "‹ ${row.opts.firstOrNull { it.first == row.get() }?.second ?: row.get()} ›", color = if (on) lk.accent else Fg, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                "‹ ${row.opts.firstOrNull { it.first == row.get() }?.second ?: row.get()} ›", color = if (on) lk.value else Fg, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                 maxLines = 1, modifier = Modifier.padding(start = 10.dp),
             )
             is SRow.Toggle -> {
                 val pos by animateFloatAsState(if (row.get()) 1f else 0f, ease(300), label = "tg")
-                Box(Modifier.width(44.dp).height(24.dp).background(if (row.get()) lk.accent else Color(0xFF2A3442), CircleShape)) {
-                    Box(Modifier.offset(x = 3.dp + 20.dp * pos, y = 3.dp).size(18.dp).background(if (row.get()) Bg else Mute, CircleShape))
+                Box(Modifier.width(44.dp).height(24.dp).inked(CircleShape, 2.dp, 0.dp).background(if (row.get()) (if (Theme.ink) Color(0xFF63D471) else lk.accent) else if (Theme.ink) Color(0xFFD9DBE4) else Color(0xFF2A3442), CircleShape)) {
+                    Box(Modifier.offset(x = 3.dp + 20.dp * pos, y = 3.dp).size(18.dp).background(if (row.get()) OnAccent else Mute, CircleShape))
                 }
             }
             is SRow.Level -> LevelBar(st, row, i, on)
             is SRow.Action -> Text(
-                row.value() ?: "›", color = if (on) lk.accent else Mute, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                row.value() ?: "›", color = if (on) lk.value else Mute, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 300.dp).padding(start = 10.dp),
             )
             else -> {}
@@ -257,15 +254,15 @@ private fun Swatches(st: LauncherState, row: SRow.Colors, rowIndex: Int) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         row.opts.forEachIndexed { k, (id, c) ->
             Box(
-                Modifier.size(36.dp).clip(shape).background(Color(c)).border(if (k == sel) 3.dp else 1.dp, if (k == sel) Color.White else Color(0x33FFFFFF), shape)
+                Modifier.size(36.dp).clip(shape).background(Color(c)).border(if (k == sel) 3.dp else 1.dp, if (k == sel) Strong else tone(0x55), shape)
                     .clickable { if (st.setSel != rowIndex) st.setSel = rowIndex else row.set(id) },
                 contentAlignment = Alignment.Center,
-            ) { if (k == sel) KIcon("check", if (Color(c).luminance() > .5f) Bg else Color.White, 20.dp) }
+            ) { if (k == sel) KIcon("check", if (Color(c).luminance() > .5f) OnAccent else Color.White, 20.dp) }
         }
         Box(
             Modifier.size(36.dp).clip(shape)
                 .background(if (custom != null) SolidColor(Color(custom)) else Brush.sweepGradient(WHEEL))
-                .border(if (sel == row.opts.size) 3.dp else 1.dp, if (sel == row.opts.size) Color.White else Color(0x33FFFFFF), shape)
+                .border(if (sel == row.opts.size) 3.dp else 1.dp, if (sel == row.opts.size) Strong else tone(0x55), shape)
                 .clickable { if (st.setSel != rowIndex) st.setSel = rowIndex else row.custom() },
             contentAlignment = Alignment.Center,
         ) { KIcon("plus", Color.White, 18.dp) }
@@ -293,7 +290,7 @@ private fun LevelBar(st: LauncherState, row: SRow.Level, i: Int, on: Boolean) {
             }.padding(vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            repeat(10) { k -> Box(Modifier.width(9.dp).height(20.dp).background(if (k < row.get()) lk.accent else Color(0xFF2A3442), RoundedCornerShape(2.dp))) }
+            repeat(10) { k -> Box(Modifier.width(9.dp).height(20.dp).background(if (k < row.get()) (if (Theme.ink) (if (on) lk.onRow else Ink) else lk.accent) else if (Theme.ink) Ink.copy(alpha = .18f) else Color(0xFF2A3442), RoundedCornerShape(2.dp))) }
         }
         Spacer(Modifier.width(8.dp))
         StepButton("›") { if (!on) st.setSel = i else row.set((row.get() + 1).coerceAtMost(10)) }
@@ -302,7 +299,7 @@ private fun LevelBar(st: LauncherState, row: SRow.Level, i: Int, on: Boolean) {
 
 @Composable
 private fun StepButton(t: String, onClick: () -> Unit) {
-    Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0x22FFFFFF)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(34.dp).inked(CircleShape, 2.dp, 0.dp).clip(CircleShape).background(paper(0x22)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Text(t, color = Fg, fontSize = 20.sp, fontWeight = FontWeight.Black)
     }
 }
@@ -321,10 +318,10 @@ private fun PaletteRow(st: LauncherState) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PALETTE.forEachIndexed { k, (_, c) ->
             Box(
-                Modifier.size(32.dp).clip(shape).background(Color(c)).border(if (k == cur) 3.dp else 1.dp, if (k == cur) Color.White else Color(0x33FFFFFF), shape)
+                Modifier.size(32.dp).clip(shape).background(Color(c)).border(if (k == cur) 3.dp else 1.dp, if (k == cur) Strong else tone(0x55), shape)
                     .clickable { st.setPickColor(c) },
                 contentAlignment = Alignment.Center,
-            ) { if (k == cur) KIcon("check", if (Color(c).luminance() > .5f) Bg else Color.White, 18.dp) }
+            ) { if (k == cur) KIcon("check", if (Color(c).luminance() > .5f) OnAccent else Color.White, 18.dp) }
         }
     }
 }
@@ -335,7 +332,7 @@ internal fun ColorPicker(st: LauncherState, p: ColorPick) {
     val lk = LocalLook.current
     val picked = Color(st.pickedColor())
     Box(Modifier.fillMaxSize().background(Scrim).clickable { st.colorPick = null }, contentAlignment = Alignment.Center) {
-        BoxWithConstraints(Modifier.padding(12.dp).background(Sheet, RoundedCornerShape(22.dp)).clickable(enabled = false) {}.padding(20.dp)) {
+        BoxWithConstraints(Modifier.padding(12.dp).inked(RoundedCornerShape(22.dp), 3.dp, 7.dp).background(Sheet, RoundedCornerShape(22.dp)).clickable(enabled = false) {}.padding(20.dp)) {
             val wheel = min(240f, (if (st.portrait) maxWidth.value else maxHeight.value * .75f)).dp
             val body: @Composable () -> Unit = {
                 Canvas(
@@ -382,8 +379,8 @@ internal fun ColorPicker(st: LauncherState, p: ColorPick) {
                     }
                     Spacer(Modifier.height(20.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SmallButton("Annuler", Color(0x22FFFFFF), Fg) { st.colorPick = null }
-                        SmallButton("Valider", lk.accent, Bg) { st.colorPick = null; p.ok(st.pickedColor()) }
+                        SmallButton("Annuler", paper(0x22), Fg) { st.colorPick = null }
+                        SmallButton("Valider", lk.accent, if (Theme.ink) textOn(lk.accent) else OnAccent) { st.colorPick = null; p.ok(st.pickedColor()) }
                     }
                 }
             }
@@ -409,17 +406,17 @@ internal fun MenuOverlay(st: LauncherState, m: Menu) {
     LaunchedEffect(m, st.menuSel) { list.ensureVisible(st.menuSel) }
     Box(Modifier.fillMaxSize().background(Scrim).clickable { st.menu = null }, contentAlignment = Alignment.Center) {
         Column(
-            Modifier.padding(14.dp).widthIn(max = 480.dp).fillMaxWidth().background(Sheet, RoundedCornerShape(20.dp)).border(1.dp, Color(0xFF233041), RoundedCornerShape(20.dp))
+            Modifier.padding(14.dp).widthIn(max = 480.dp).fillMaxWidth().inked(RoundedCornerShape(20.dp), 3.dp, 7.dp).background(Sheet, RoundedCornerShape(20.dp)).border(1.dp, if (Theme.ink) Color.Transparent else Color(0xFF233041), RoundedCornerShape(20.dp))
                 .clickable(enabled = false) {}.padding(18.dp),
         ) {
             Text(m.title, color = Fg, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(10.dp))
             Box(Modifier.heightIn(max = 440.dp)) {
-                ListFrame(list, st.menuSel, RoundedCornerShape(12.dp), lk.accent, Color(0x22FFFFFF))
+                ListFrame(list, st.menuSel, RoundedCornerShape(12.dp), lk.accent, lk.row(0x22))
                 LazyColumn(state = list) {
                     itemsIndexed(m.items) { i, it ->
                         Text(
-                            it.label, color = if (i == st.menuSel) Color.White else Fg.copy(alpha = .88f), fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                            it.label, color = if (i == st.menuSel) lk.onRow else Fg.copy(alpha = .88f), fontSize = 16.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { st.touch(i) }.padding(horizontal = 14.dp, vertical = 12.dp),
                         )
                     }
@@ -439,18 +436,18 @@ internal fun TextOverlay(st: LauncherState, t: TextDialog) {
     LaunchedEffect(st.textSubmit) { if (st.textSubmit != start) st.submitText(value) }
     DisposableEffect(t) { onDispose { st.textFocused = false } }
     Box(Modifier.fillMaxSize().background(Scrim), contentAlignment = Alignment.Center) {
-        Column(Modifier.padding(14.dp).widthIn(max = 500.dp).fillMaxWidth().background(Sheet, RoundedCornerShape(20.dp)).padding(22.dp)) {
+        Column(Modifier.padding(14.dp).widthIn(max = 500.dp).fillMaxWidth().inked(RoundedCornerShape(20.dp), 3.dp, 7.dp).background(Sheet, RoundedCornerShape(20.dp)).padding(22.dp)) {
             Text(t.title, color = Fg, fontWeight = FontWeight.Bold, fontSize = 19.sp)
             Spacer(Modifier.height(14.dp))
             BasicTextField(
                 value = value, onValueChange = { value = it.take(60) }, singleLine = true,
-                textStyle = TextStyle(color = Fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold), cursorBrush = SolidColor(lk.accent),
+                textStyle = LocalTextStyle.current.copy(color = Fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold), cursorBrush = SolidColor(lk.accent),
                 modifier = Modifier.fillMaxWidth().focusRequester(fr).onFocusChanged { st.textFocused = it.isFocused }
-                    .background(Color(0xFF0B0F14), RoundedCornerShape(12.dp)).border(2.dp, lk.accent, RoundedCornerShape(12.dp)).padding(14.dp),
+                    .background(if (Theme.ink) Color(0xFFF1F2F7) else Color(0xFF0B0F14), RoundedCornerShape(12.dp)).border(2.dp, if (Theme.ink) Ink else lk.accent, RoundedCornerShape(12.dp)).padding(14.dp),
             )
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-                SmallButton("Annuler", Color(0x22FFFFFF), Fg) { st.text = null }
-                SmallButton("Valider", lk.accent, Bg) { st.submitText(value) }
+                SmallButton("Annuler", paper(0x22), Fg) { st.text = null }
+                SmallButton("Valider", lk.accent, if (Theme.ink) textOn(lk.accent) else OnAccent) { st.submitText(value) }
             }
         }
     }
@@ -470,7 +467,7 @@ internal fun PickerOverlay(st: LauncherState, p: Picker) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = if (st.portrait) 12.dp else 32.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(p.title, color = Fg, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (p.multi) SmallButton("Terminé", lk.accent, Bg) { st.picker = null }
+                if (p.multi) SmallButton("Terminé", lk.accent, if (Theme.ink) textOn(lk.accent) else OnAccent) { st.picker = null }
                 else RoundButton("close") { st.picker = null }
             }
             Spacer(Modifier.height(10.dp))
@@ -495,7 +492,7 @@ internal fun PickerOverlay(st: LauncherState, p: Picker) {
                             if (it.checked()) Box(
                                 Modifier.align(Alignment.TopEnd).padding(5.dp).size(24.dp).background(lk.accent, CircleShape),
                                 contentAlignment = Alignment.Center,
-                            ) { KIcon("check", Bg, 16.dp) }
+                            ) { KIcon("check", OnAccent, 16.dp) }
                         }
                     }
                 }
@@ -645,12 +642,12 @@ internal fun CropOverlay(st: LauncherState, job: CropJob) {
             }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-                SmallButton("Annuler", Color(0x22FFFFFF), Fg) { st.crop = null }
-                SmallButton("Pivoter à gauche", Color(0x22FFFFFF), Fg) { rotate(-1) }
-                SmallButton("Pivoter à droite", Color(0x22FFFFFF), Fg) { rotate(1) }
+                SmallButton("Annuler", paper(0x22), Fg) { st.crop = null }
+                SmallButton("Pivoter à gauche", paper(0x22), Fg) { rotate(-1) }
+                SmallButton("Pivoter à droite", paper(0x22), Fg) { rotate(1) }
                 Spacer(Modifier.weight(1f))
-                SmallButton("Image entière", Color(0x22FFFFFF), Fg) { whole() }
-                SmallButton("Valider", lk.accent, Bg) { validate() }
+                SmallButton("Image entière", paper(0x22), Fg) { whole() }
+                SmallButton("Valider", lk.accent, if (Theme.ink) textOn(lk.accent) else OnAccent) { validate() }
             }
         }
     }
@@ -666,13 +663,13 @@ internal fun RemapOverlay(st: LauncherState, step: Int) {
     val (role, label) = REMAP_ROLES[step]
     Box(Modifier.fillMaxSize().background(Scrim).clickable(enabled = false) {}, contentAlignment = Alignment.Center) {
         Column(
-            Modifier.padding(14.dp).widthIn(max = 520.dp).fillMaxWidth().background(Sheet, RoundedCornerShape(20.dp)).padding(22.dp),
+            Modifier.padding(14.dp).widthIn(max = 520.dp).fillMaxWidth().inked(RoundedCornerShape(20.dp), 3.dp, 7.dp).background(Sheet, RoundedCornerShape(20.dp)).padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text("Reconfigurer les touches · ${step + 1} / ${REMAP_ROLES.size}", color = Mute, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(14.dp))
             Text("Appuyez sur la touche pour :", color = Fg, fontSize = 17.sp)
-            Text(label, color = lk.accent, fontSize = 24.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+            Text(label, color = if (Theme.ink) Ink else lk.accent, fontSize = 24.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
             Text("Actuellement : ${keyName(st.keyFor(role))}", color = Mute, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
             if (st.remapDraft.isNotEmpty()) Text(
                 st.remapDraft.entries.joinToString("   ") { (r, c) -> "${r.uppercase()} → ${keyName(c)}" },
@@ -680,8 +677,8 @@ internal fun RemapOverlay(st: LauncherState, step: Int) {
             )
             Text("Retour du téléphone : annuler", color = Mute.copy(alpha = .7f), fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SmallButton("Annuler", Color(0x22FFFFFF), Fg) { st.remapStep = null }
-                SmallButton("Garder la touche actuelle", Color(0x22FFFFFF), Fg) { st.skipRemap() }
+                SmallButton("Annuler", paper(0x22), Fg) { st.remapStep = null }
+                SmallButton("Garder la touche actuelle", paper(0x22), Fg) { st.skipRemap() }
             }
         }
     }
