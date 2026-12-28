@@ -655,7 +655,7 @@ internal fun Hints(st: LauncherState) {
         st.menuMode == "xmb" -> listOf('y' to if (st.tab == "consoles") "Dossiers" else "Consoles", 'x' to "Favori", 'a' to "Jouer", 'a' to "maintenu : options")
         else -> listOf('y' to if (st.tab == "consoles") "Dossiers" else "Consoles", 'a' to "Ouvrir", 'a' to "maintenu : options")
     }
-    val shown = if (st.portrait) list.take(3) else list
+    val shown = if (st.portrait) list.take(if (Theme.ink) 2 else 3) else list
     Row(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = if (st.portrait) 10.dp else 24.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(if (Theme.ink) 7.dp else if (st.portrait) 12.dp else 20.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically,
@@ -1165,7 +1165,7 @@ private fun GamesScreen(st: LauncherState) {
     Column(Modifier.fillMaxSize().padding(horizontal = pad)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!Theme.ink) { Box(Modifier.size(12.dp).background(Color(s.color), CircleShape)); Spacer(Modifier.width(12.dp)) }
-            if (Theme.ink) CutTitle(s.name, 21, Color(s.color)) else Text(s.name, color = Fg, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (Theme.ink) CutTitle(s.name, 21, Color(s.color), Modifier.padding(top = 5.dp)) else Text(s.name, color = Fg, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(12.dp))
         if (games.isEmpty()) {

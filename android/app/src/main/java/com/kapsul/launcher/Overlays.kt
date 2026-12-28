@@ -465,7 +465,8 @@ internal fun PickerOverlay(st: LauncherState, p: Picker) {
     val grid = rememberLazyGridState()
     LaunchedEffect(st.pickSel, items.size) { if (items.isNotEmpty()) grid.ensureVisible(st.pickSel.coerceIn(0, items.lastIndex)) }
     Box(Modifier.fillMaxSize().clickable(enabled = false) {}) {
-        Box(Modifier.fillMaxSize().background(Bg))
+        val accent = LocalLook.current.accent; val tint = Color(st.tint())
+        if (Theme.ink) Canvas(Modifier.fillMaxSize()) { comic(tint, accent) } else Box(Modifier.fillMaxSize().background(Bg))
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = if (st.portrait) 12.dp else 32.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(p.title, color = Fg, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
