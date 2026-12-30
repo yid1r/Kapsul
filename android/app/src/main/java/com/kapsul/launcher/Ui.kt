@@ -151,7 +151,8 @@ internal class Look(val accent: Color, val text: Color, val shape: Shape, val k:
 internal val LocalLook = staticCompositionLocalOf { Look(Color(0xFFFFC94A), Color(0xFFF2F5F8), RoundedCornerShape(22), 1f) }
 
 internal fun look(st: LauncherState) = Look(
-    accent = Color(st.accentColor()),
+    // Couleur principale trop proche du fond (blanc sur un style clair, noir sur le sombre) : contour noir ou blanc.
+    accent = Color(st.accentColor()).let { c -> if (Theme.light && c.luminance() > .72f) Ink else if (!Theme.light && c.luminance() < .03f) Color.White else c },
     text = Color(st.textColorValue()).let { if (Theme.light && it.luminance() > .22f) Ink else it },
     shape = when (st.shape) { "square" -> RoundedCornerShape(8); "round" -> CircleShape; else -> if (Theme.punk) CutShape(3) else RoundedCornerShape(22) },
     k = when (st.size) { "s" -> .82f; "l" -> 1.2f; else -> 1f },
@@ -162,7 +163,7 @@ internal fun <T> motion(): AnimationSpec<T> = spring(dampingRatio = .92f, stiffn
 
 internal fun <T> ease(ms: Int = 420): AnimationSpec<T> = tween(ms, easing = EaseOut)
 
-internal fun Modifier.ring(on: Boolean, color: Color, shape: Shape, w: Dp = 3.dp) = if (!on) this else if (Theme.ink) border(w + 1.5.dp, color, shape).border(w + 3.5.dp, Ink, shape) else if (Theme.aero) border(1.5.dp, Color.White, shape).border(w + 3.dp, color, shape) else border(w, color, shape)
+internal fun Modifier.ring(on: Boolean, color: Color, shape: Shape, w: Dp = 3.dp) = if (!on) this else if (Theme.ink && !Theme.punk) border(w + 2.dp, Ink, shape) else if (Theme.ink) border(w + 1.5.dp, color, shape).border(w + 3.5.dp, Ink, shape) else if (Theme.aero) border(1.5.dp, Color.White, shape).border(w + 3.dp, color, shape) else border(w, color, shape)
 
 // ===================================================================================
 // Cadre de sélection qui glisse d'un élément à l'autre
@@ -173,34 +174,30 @@ internal fun Modifier.ring(on: Boolean, color: Color, shape: Shape, w: Dp = 3.dp
  * élément au nouveau (rapide puis lent) en changeant de taille.
  */
 @Composable
-internal fun BoxScope.SlideFrame(target: () -> Rect?, index: Any?, shape: Shape, color: Color, fill: Color = Color.Transparent, width: Dp = 3.dp) {
-    val dx = remember { Animatable(0f) }
-    val dy = remember { Animatable(0f) }
-    val dw = remember { Animatable(0f) }
-    val dh = remember { Animatable(0f) }
+internal fun BoxScope.SlideFrame(target: () -> Rect?, index: Any?, shape: Shape, color: Color, fill: Color = Color.Transparent, width: Dp = 3.dp, clip: Boolean = false) {
+    // p va de 1 (ancienne place) à 0 (nouvelle place). L'écart est mesuré au premier dessin après le changement,
+    // avant que le cadre ne soit dessiné à sa nouvelle place (sinon il sauterait sans glisser).
+    val p = remember { Animatable(0f) }
     val memo = remember { FrameMemo() }
     val get by rememberUpdatedState(target)
-    LaunchedEffect(index) {
-        withFrameNanos { }
-        val t = get() ?: return@LaunchedEffect
-        val prev = memo.shown
-        if (prev == null || memo.index == null) {
-            dx.snapTo(0f); dy.snapTo(0f); dw.snapTo(0f); dh.snapTo(0f)
-        } else {
-            dx.snapTo(prev.left - t.left); dy.snapTo(prev.top - t.top); dw.snapTo(prev.width - t.width); dh.snapTo(prev.height - t.height)
-            val spec = motion<Float>()
-            launch { dx.animateTo(0f, spec) }
-            launch { dy.animateTo(0f, spec) }
-            launch { dw.animateTo(0f, spec) }
-            launch { dh.animateTo(0f, spec) }
+    val scope = rememberCoroutineScope()
+    SideEffect {
+        if (index != memo.index) {
+            val first = memo.index == null && memo.shown == null
+            memo.index = index
+            if (!first && memo.shown != null) {
+                memo.from = memo.shown
+                scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { p.snapTo(1f); p.animateTo(0f, motion()) }
+            }
         }
-        memo.index = index
     }
     Box(
-        Modifier.matchParentSize().drawBehind {
+        Modifier.matchParentSize().then(if (clip) Modifier.clipToBounds() else Modifier).drawBehind {
             val t = get()
             if (t == null) { memo.shown = null; return@drawBehind }
-            val r = Rect(t.left + dx.value, t.top + dy.value, t.right + dx.value + dw.value, t.bottom + dy.value + dh.value)
+            memo.from?.let { f -> memo.d = floatArrayOf(f.left - t.left, f.top - t.top, f.right - t.right, f.bottom - t.bottom); memo.from = null }
+            val k = p.value; val d = memo.d
+            val r = Rect(t.left + d[0] * k, t.top + d[1] * k, t.right + d[2] * k, t.bottom + d[3] * k)
             memo.shown = r
             val sw = width.toPx()
             if (Theme.aero) { translate(r.left, r.top) { glossFrame(shape, r.size, color, fill, sw, layoutDirection) }; return@drawBehind }
@@ -239,7 +236,7 @@ internal fun BoxScope.SlideFrame(target: () -> Rect?, index: Any?, shape: Shape,
     )
 }
 
-private class FrameMemo { var shown: Rect? = null; var index: Any? = null }
+private class FrameMemo { var shown: Rect? = null; var index: Any? = null; var from: Rect? = null; var d = FloatArray(4) }
 
 /** Cadre posé sur l'élément [index] d'une grille ; [inner] calcule la zone à entourer dans la case. */
 @Composable
@@ -261,10 +258,13 @@ internal fun BoxScope.ListFrame(state: LazyListState, index: Int, shape: Shape, 
             val top = (it.offset - info.viewportStartOffset).toFloat()
             Rect(0f, top, info.viewportSize.width.toFloat(), top + it.size)
         }
-    }, index, shape, color, fill, width)
+    }, index, shape, color, fill, width, clip = true)
 }
 
 /** Zone de l'image d'une tuile (case avec 6 dp de marge, libellé dessous), agrandie comme la tuile sélectionnée. */
+/** Marge autour d'une tuile : plus grande en BD, où liseré, trait et ombre débordent (sinon les tuiles se chevauchent). */
+internal val tilePad get() = if (Theme.punk) 12.dp else 6.dp
+
 internal fun tileArea(px: Float, span: Int = 1, scale: Float = 1.05f): (Rect) -> Rect = { c ->
     val w = c.width - 2 * px
     val hgt = w / span
@@ -496,6 +496,8 @@ private fun Pattern(bg: String, tint: Color) {
         else if (Theme.ink) {
             if (Theme.punk) comic(if (bg == "night") Color(0xFF6C7BD0) else tint, accent, rays = !pattern)
             else calm(if (bg == "night") Color(0xFF7F93CC) else tint, dots = !pattern)
+        } else if (Theme.clean) {
+            drawRect(Brush.verticalGradient(listOf(mix(if (bg == "night") Color(0xFF7F93CC) else tint, Color.White, .78f), Bg)))
         } else if (bg == "night") {
             drawRect(Brush.radialGradient(listOf(Color(0xFF1A2433), Color(0xFF0A0E14), Color(0xFF06080B)), center = Offset(size.width * .8f, 0f), radius = size.width))
         }
@@ -736,7 +738,7 @@ fun Cover(st: LauncherState, g: Game, modifier: Modifier = Modifier, selected: B
                     )
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         if (maxWidth >= 56.dp) Text(
-                            g.title, color = if (Theme.light) Ink else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, lineHeight = 15.sp, maxLines = if (round) 2 else 4, overflow = TextOverflow.Ellipsis,
+                            g.title, color = if (Theme.light && !Theme.clean) Ink else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, lineHeight = 15.sp, maxLines = if (round) 2 else 4, overflow = TextOverflow.Ellipsis,
                             textAlign = if (round) TextAlign.Center else TextAlign.Start,
                             modifier = if (round) Modifier.align(Alignment.BottomCenter).padding(start = 18.dp, end = 18.dp, bottom = maxWidth * .14f)
                             else Modifier.align(Alignment.BottomStart).padding(6.dp),
@@ -813,7 +815,7 @@ internal fun customImage(st: LauncherState, key: String) = st.covers.images[key]
 internal fun Tile(label: String, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit, span: Int = 1, bg: Color = Panel, content: @Composable () -> Unit) {
     val lk = LocalLook.current
     val s by animateFloatAsState(if (selected) 1.05f else 1f, ease(300), label = "s")
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(6.dp)) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(tilePad)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(span.toFloat()).scale(s).inked(lk.shape, shadow = 3.dp).clip(lk.shape).background(bg)
                 .combinedClickable(onClick = onClick, onLongClick = onLong),
@@ -865,7 +867,7 @@ private fun HomeScreen(st: LauncherState) {
     val cols = st.cols(HOME_COLS)
     LaunchedEffect(st.homeSel) { grid.ensureVisible(st.homeSel) }
     Box(Modifier.fillMaxSize().padding(horizontal = if (st.portrait) 12.dp else 40.dp).swipeTo(st, mv, 90.dp, 90.dp, invert = false)) {
-        val px = with(LocalDensity.current) { 6.dp.toPx() }
+        val px = with(LocalDensity.current) { tilePad.toPx() }
         LazyVerticalGrid(GridCells.Fixed(cols), state = grid, userScrollEnabled = !mv, contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp)) {
             itemsIndexed(items, key = { _, it -> it.key }, span = { _, it -> GridItemSpan(it.span.coerceAtMost(cols)) }) { i, it ->
                 val sp = it.span.coerceAtMost(cols)
@@ -1007,8 +1009,9 @@ private fun Carousel(st: LauncherState) {
                 SnapRow(shelves.size, sel, { st.shelfSel = it }, cardW, 22.dp, !mv, { shelves[it].id }) { i, dist ->
                     ShelfCard(
                         st, shelves[i], i == sel, Modifier.width(cardW).aspectRatio(ratio).graphicsLayer {
-                            val d = dist(); val k = 1f - .14f * d
-                            scaleX = k; scaleY = k; alpha = 1f - .55f * d
+                            // La carte choisie est nette tout de suite : son contour se voit dès l'appui, pas à l'arrivée.
+                            val d = if (i == sel) dist() * .35f else dist(); val k = 1f - .14f * d
+                            scaleX = k; scaleY = k; alpha = if (i == sel) 1f else 1f - .55f * d
                         },
                         onClick = { st.touch(i) }, onLong = { st.longTouch(i) },
                     )
@@ -1343,7 +1346,7 @@ private fun AppsScreen(st: LauncherState) {
             return
         }
         Box(Modifier.fillMaxSize().clipToBounds()) {
-            val px = with(LocalDensity.current) { 6.dp.toPx() }
+            val px = with(LocalDensity.current) { tilePad.toPx() }
             LazyVerticalGrid(GridCells.Fixed(st.cols(APP_COLS)), state = grid, contentPadding = PaddingValues(bottom = 16.dp)) {
                 itemsIndexed(list, key = { _, a -> a.pkg + "/" + a.activity }) { i, a ->
                     Tile(a.label, i == st.appSel, onClick = { st.touch(i) }, onLong = { st.longTouch(i) }) {

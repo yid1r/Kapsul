@@ -55,7 +55,7 @@ class Model3dTest {
             if (end.clip) assertEquals(1f, Insert3d.pose(m, 200f, .55f).rotation[0], .001f)
         }
         // Un tour complet passe bien par l'arrière.
-        assertTrue(generateSequence(0f) { it + .1f }.take(45).any { Camera3d.rotation(Camera3d.angle("spin", it))[10] < -.9f })
+        assertTrue(generateSequence(0f) { it + .1f }.take(100).any { Camera3d.rotation(Camera3d.angle("spin", it))[10] < -.9f })
     }
 
     @Test

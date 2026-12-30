@@ -167,6 +167,53 @@ object Repo {
         "org.uoyabause.uoyabause" to Recipe("org.uoyabause.android.Yabause", uriExtra = "org.uoyabause.android.FileNameEx"),
     )
 
+    /** Façons de passer le jeu à l'émulateur, à essayer quand l'automatique ouvre l'émulateur sans le jeu. */
+    val LAUNCH_MODES = listOf(
+        "auto" to "Automatique (recommandé)",
+        "uri" to "Envoyer le fichier (comme « Ouvrir avec »)",
+        "file" to "Chemin du fichier (file://)",
+        "extras" to "Chemin passé à l'émulateur (ROM, PATH, GAMEPATH…)",
+        "ask" to "Choisir l'appli à chaque lancement",
+    )
+
+    private fun launchWith(ctx: Context, pkg: String, rom: Rom, mode: String): Launch {
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        val path = filePath(rom.uri)
+        val needPath = Launch.Failed("Ce mode a besoin d'un dossier de jeux sur la mémoire interne ou la carte SD")
+        val tries: List<Intent> = when (mode) {
+            "uri" -> listOf(
+                Intent(Intent.ACTION_VIEW).setDataAndType(rom.uri, "application/octet-stream").setPackage(pkg).addFlags(flags),
+                Intent(Intent.ACTION_VIEW).setDataAndType(rom.uri, "*/*").setPackage(pkg).addFlags(flags),
+            )
+            "file" -> {
+                path ?: return needPath
+                val u = Uri.fromFile(java.io.File(path))
+                listOf(
+                    Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/octet-stream").setPackage(pkg).addFlags(flags),
+                    Intent(Intent.ACTION_VIEW).setDataAndType(u, "*/*").setPackage(pkg).addFlags(flags),
+                )
+            }
+            "extras" -> {
+                path ?: return needPath
+                val open = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return Launch.Failed("${appLabel(ctx, pkg)} n'a pas pu être ouvert")
+                listOf(open.addFlags(flags).apply {
+                    clipData = android.content.ClipData.newRawUri(rom.title, rom.uri)
+                    for (k in listOf("ROM", "PATH", "GAMEPATH", "path", "rom", "bootPath", "AutoStartFile", "SelectedGame")) putExtra(k, path)
+                    putExtra("uri", rom.uri.toString())
+                })
+            }
+            else -> listOf(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(rom.uri, "application/octet-stream").addFlags(flags), "Ouvrir ${rom.title} avec"))
+        }
+        return if (tries.any { tryStart(ctx, it) }) Launch.Ok else Launch.Failed("${appLabel(ctx, pkg)} n'accepte pas ce mode : essayez-en un autre")
+    }
+
+    /** Réglages Android de l'émulateur (accès aux fichiers) : beaucoup d'émulateurs ne lisent un jeu qu'avec cet accès. */
+    fun openFileAccess(ctx: Context, pkg: String): Boolean {
+        val all = if (android.os.Build.VERSION.SDK_INT >= 30)
+            Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$pkg")) else null
+        return (all != null && start(ctx, all)) || start(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
+    }
+
     private fun tryStart(ctx: Context, i: Intent): Boolean = try {
         ctx.startActivity(i); true
     } catch (_: ActivityNotFoundException) {
@@ -202,7 +249,7 @@ object Repo {
     }
 
     /** Ouvre la ROM avec l'émulateur choisi pour la plateforme. [Launch.NeedEmulator] : aucun émulateur trouvé, il faut en choisir un. */
-    fun launchRom(ctx: Context, sys: GameSystem, rom: Rom, choice: String?): Launch {
+    fun launchRom(ctx: Context, sys: GameSystem, rom: Rom, choice: String?, mode: String = "auto"): Launch {
         val r = resolve(ctx, sys, choice) ?: return Launch.NeedEmulator
         if (r.startsWith("ra:")) {
             val ra = retroArch(ctx) ?: return Launch.Failed("RetroArch n'est pas installé")
@@ -211,7 +258,7 @@ object Repo {
         if (r.startsWith("pkg:")) {
             val pkg = r.removePrefix("pkg:")
             if (!installed(ctx, pkg)) return Launch.NeedEmulator
-            return launchInApp(ctx, pkg, rom)
+            return if (mode == "auto") launchInApp(ctx, pkg, rom) else launchWith(ctx, pkg, rom, mode)
         }
         val view = Intent(Intent.ACTION_VIEW).setDataAndType(rom.uri, "application/octet-stream")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)

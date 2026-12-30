@@ -116,9 +116,8 @@ object Camera3d {
 
     /** Angle à l'instant [t] (secondes). Part toujours de la position de repos. */
     fun angle(mode: String, t: Float): Float = when (mode) {
-        // Tour complet, devant puis derrière, en 4 secondes. Démarre en douceur.
-        "spin" -> REST + 90f * (if (t < .6f) t * t / 1.2f else t - .3f)
-        "swing" -> REST * cos(t * 1.1f)
+        // Tour complet, devant puis derrière, en 9 secondes. Démarre en douceur.
+        "spin" -> REST + 40f * (if (t < .6f) t * t / 1.2f else t - .3f)
         else -> REST
     }
 

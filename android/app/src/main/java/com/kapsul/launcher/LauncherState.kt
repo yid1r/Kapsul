@@ -26,7 +26,7 @@ import java.text.Normalizer
 
 const val HOME_COLS = 6
 const val APP_COLS = 8
-const val VERSION = "0.12.0"
+const val VERSION = "0.13.0"
 
 /** Ce que l'activité sait faire pour l'état : ouvrir les sélecteurs de fichiers d'Android. */
 interface Pickers {
@@ -205,11 +205,11 @@ class LauncherState(
     var shape by mutableStateOf(str("shape", "rounded"))
     var gamesLayout by mutableStateOf(str("games_layout", "list").let { if (it == "covers") "grid" else it })
     /** Jaquettes : box (boîte de la console), media (cartouche, CD, UMD), square, rsquare (carré arrondi), round. */
-    var coverShape by mutableStateOf(str("cover_shape", "box").let { if (it == "cd") "round" else it })
+    var coverShape by mutableStateOf(str("cover_shape", "box").let { when (it) { "cd" -> "round"; "media" -> "3d"; else -> it } })
     /** Style de l'interface : ink (dessiné, clair), punk (BD), aero (Frutiger Aero) ou dark (sombre). */
     var look by mutableStateOf(str("look", "ink").also(Theme::set))
     /** Mouvement du support 3D sélectionné : spin (tour complet), swing (balancement), still (immobile). */
-    var motion3d by mutableStateOf(str("motion_3d_v2", "spin"))
+    var motion3d by mutableStateOf(str("motion_3d_v2", "spin").let { if (it == "swing") "spin" else it })
     /** Au lancement, le support entre dans la console. */
     var insert3d by mutableStateOf(str("insert_3d", "true") == "true")
     /** Jeu en cours d'insertion, lancé à la fin de l'animation. */
@@ -834,8 +834,9 @@ class LauncherState(
         recent = (listOf(g.key) + recent.filter { it != g.key }).take(30)
         put("recent", recent.joinToString("\n"))
         if (g.app != null) return launchApp(g.app)
-        when (val r = Repo.launchRom(ctx, g.sys, g.rom!!, emuChoice(g.sys))) {
-            is Repo.Launch.Failed -> toast = r.message
+        val mode = prefs.getString("launch_${g.sys.id}", "auto") ?: "auto"
+        when (val r = Repo.launchRom(ctx, g.sys, g.rom!!, emuChoice(g.sys), mode)) {
+            is Repo.Launch.Failed -> toast = r.message + ". Maintenez sur la plateforme > Façon de lancer les jeux"
             Repo.Launch.NeedEmulator -> emulatorMenu(g.sys) { start(g) }
             Repo.Launch.Ok -> {}
         }
@@ -1159,6 +1160,27 @@ class LauncherState(
         }
     }
 
+    /** Lancement d'un jeu : la façon de passer le jeu à l'émulateur, et l'accès aux fichiers de l'émulateur. */
+    private fun launchItems(sys: GameSystem): List<MenuItem> = buildList {
+        val r = Repo.resolve(ctx, sys, emuChoice(sys))
+        val cur = prefs.getString("launch_${sys.id}", "auto") ?: "auto"
+        if (r?.startsWith("pkg:") == true) {
+            val pkg = r.removePrefix("pkg:")
+            add(MenuItem("Façon de lancer les jeux (${Repo.LAUNCH_MODES.firstOrNull { it.first == cur }?.second?.substringBefore(" (") ?: "Automatique"})") {
+                showMenu("Façon de lancer les jeux ${sys.short}", Repo.LAUNCH_MODES.map { (k, l) ->
+                    MenuItem((if (k == cur) "✓ " else "") + l) {
+                        put("launch_${sys.id}", k)
+                        toast = "Si l'émulateur s'ouvre sans le jeu, essayez une autre façon"
+                    }
+                })
+            })
+        }
+        val pkg = r?.removePrefix("pkg:")?.takeIf { r.startsWith("pkg:") } ?: if (r?.startsWith("ra:") == true) Repo.retroArch(ctx) else null
+        if (pkg != null) add(MenuItem("Accès aux fichiers de ${Repo.appLabel(ctx, pkg)}") {
+            if (!Repo.openFileAccess(ctx, pkg)) toast = "Réglage indisponible sur cet appareil"
+        })
+    }
+
     private fun shelfMenu(s: Shelf) {
         when (s) {
             is Shelf.Sys -> showMenu(s.name, buildList {
@@ -1166,6 +1188,7 @@ class LauncherState(
                     add(MenuItem("Changer d'émulateur (${emuLabels[s.id] ?: "aucun"})") { emulatorMenu(s.sys) })
                     add(MenuItem(if (folder(s.sys.id) == null) "Choisir le dossier des jeux" else "Changer le dossier des jeux") { pickers.folder(s.sys.id) })
                     folder(s.id)?.let { u -> add(MenuItem("Rescanner « ${Repo.folderLabel(u)} »") { scan(s.sys, u) }) }
+                    launchItems(s.sys).forEach(::add)
                 }
                 add(MenuItem("Renommer") { text = TextDialog("Nouveau nom pour « ${s.name} »", s.name) { n -> if (n.isNotBlank()) editSystem(s.id, name = n.trim()) } })
                 add(MenuItem("Changer la couleur") { openColorPick("Couleur de « ${s.name} »", s.color) { c -> editSystem(s.id, color = c) } })
@@ -1284,14 +1307,20 @@ class LauncherState(
         SCat("Affichage", "display", listOf(
             choice("Onglets du haut", "tabs", { tabStyle }, { tabStyle = it }, listOf("both" to "Icônes et texte", "icons" to "Icônes", "text" to "Texte")),
             choice("Menu des émulateurs", "menu_mode", { menuMode }, { menuMode = it; open = null }, listOf("carousel" to "Carrousel", "xmb" to "PSP (XMB)", "grid" to "Grille")),
-            choice("Format des consoles", "card_shape", { cardShape }, { cardShape = it }, listOf("wide" to "Rectangle", "square" to "Carré", "tall" to "Portrait")),
-            choice("Forme des consoles", "card_corner", { cardCorner }, { cardCorner = it }, listOf("rounded" to "Carré arrondi", "square" to "Carré", "round" to "Rond")),
+            // Un seul réglage pour le format et les coins des cartes des consoles.
+            SRow.Choice("Forme des consoles", { if (cardCorner == "round") "round" else "$cardShape/$cardCorner" }, { v ->
+                if (v == "round") cardCorner = "round" else { cardShape = v.substringBefore('/'); cardCorner = v.substringAfter('/') }
+                put("card_shape", cardShape); put("card_corner", cardCorner)
+            }, listOf(
+                "wide/rounded" to "Rectangle arrondi", "wide/square" to "Rectangle", "square/rounded" to "Carré arrondi",
+                "square/square" to "Carré", "tall/rounded" to "Portrait arrondi", "tall/square" to "Portrait", "round" to "Rond",
+            )),
             choice("Style des consoles", "card_style", { cardStyle }, { cardStyle = it }, listOf("color" to "Couleur", "sober" to "Sobre", "outline" to "Contour")),
             choice("Affichage des jeux", "games_layout", { gamesLayout }, { gamesLayout = it }, listOf("list" to "Liste", "grid" to "Grille", "carousel" to "Carrousel")),
             choice("Format des jeux", "cover_shape", { coverShape }, { coverShape = it }, listOf(
-                "box" to "Jaquette", "3d" to "Support en 3D", "media" to "Support (cartouche, CD, UMD)", "rsquare" to "Carré arrondi", "square" to "Carré", "round" to "Rond",
+                "box" to "Jaquette", "3d" to "Support (cartouche, CD, UMD)", "rsquare" to "Carré arrondi", "square" to "Carré", "round" to "Rond",
             )) { if (asSupport && !covers.db.ready) toast = "Pour les vraies images : Jeux et plateformes > Base des supports" },
-            choice("Mouvement des supports 3D", "motion_3d_v2", { motion3d }, { motion3d = it }, listOf("spin" to "Tour complet", "swing" to "Balancement", "still" to "Immobile")),
+            choice("Mouvement des supports 3D", "motion_3d_v2", { motion3d }, { motion3d = it }, listOf("spin" to "Tour complet (lent)", "still" to "Immobile")),
             choice("Insertion dans la console au lancement", "insert_3d", { insert3d.toString() }, { insert3d = it == "true" }, listOf("true" to "Oui (supports 3D)", "false" to "Non")),
             choice("Noms des plateformes et des jeux", "names", { nameStyle }, { nameStyle = it }, listOf("text" to "Texte", "logo" to "Logo (image) si disponible")),
             toggle("Fiche du jeu à côté de la liste", "game_sheet", { gameSheet }, { gameSheet = it }),
@@ -1300,7 +1329,7 @@ class LauncherState(
             toggle("Indications des boutons", "hints", { hints }, { hints = it }),
         )),
         SCat("Thème", "theme", listOf(
-            choice("Style de l'interface", "look", { look }, { look = it; Theme.set(it) }, listOf("ink" to "Dessiné", "punk" to "BD", "aero" to "Aero", "dark" to "Sombre")),
+            choice("Style de l'interface", "look", { look }, { look = it; Theme.set(it) }, listOf("ink" to "Dessiné", "punk" to "BD", "aero" to "Aero", "clean" to "Clair", "dark" to "Sombre")),
             SRow.Colors("Couleur principale (sélection, boutons)", { accent }, { accent = it; put("accent", it) }, ACCENTS) {
                 openColorPick("Couleur principale", accentColor()) { c -> accent = hexColor(c); put("accent", accent) }
             },

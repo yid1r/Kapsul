@@ -6,11 +6,21 @@ Launcher Android pour consoles portables : pensé pour la manette, personnalisab
 - **[Cahier des charges](docs/CAHIER-DES-CHARGES.md)** : la liste des fonctionnalités voulues.
 - **[Prototype interactif](prototype/index.html)** : ouvrir le fichier dans un navigateur. Flèches pour naviguer, Entrée pour valider (maintenir pour modifier), Échap pour revenir, Q / E pour changer de section, O pour les paramètres. Une manette branchée fonctionne aussi.
 
-## Application Android (v0.12)
+## Application Android (v0.13)
 
 Le code est dans `android/` (Kotlin, Jetpack Compose). Pour compiler : installer le SDK Android, puis `cd android && ./gradlew assembleRelease`. L'APK se trouve dans `android/app/build/outputs/apk/release/`. GitHub Actions compile aussi l'APK à chaque modification de `android/` (onglet Actions, artefact `kapsul-apk`).
 
 Captures (générées par `./gradlew testDebugUnitTest`, sans appareil) : [docs/screens](docs/screens).
+
+Nouveautés de la v0.13 (retour de l'issue #6) :
+- **Lancement des jeux** : nouvelle option « Façon de lancer les jeux » dans le menu d'une plateforme (appui long) : automatique, envoi du fichier comme « Ouvrir avec », chemin du fichier, chemin passé à l'émulateur, ou choix de l'appli à chaque fois. Si l'émulateur s'ouvre sans le jeu, essayer une autre façon. « Accès aux fichiers de l'émulateur » ouvre directement le réglage Android qui l'autorise à lire les jeux.
+- **Cadre de sélection** : il glisse de nouveau d'un élément à l'autre (onglets, listes, grilles). Sur les consoles, il apparaît dès l'appui, sans attendre la fin du défilement. Dans les paramètres, il est coupé au bord de la liste au lieu de dépasser ou de disparaître d'un coup.
+- **Couleur principale blanche** sur un style clair (ou noire sur le style sombre) : le contour passe tout seul en noir (ou en blanc) pour rester visible.
+- **Style « Clair »** (Thème > Style de l'interface) : l'apparence d'origine en clair, sans trait dessiné.
+- **Dessiné** : la console sélectionnée est entourée d'un simple trait noir, comme le reste.
+- **BD** : les tuiles de l'accueil ne se chevauchent plus, les lettres découpées sont plus espacées et l'éclair blanc du bas du fond est retiré.
+- **Un seul réglage « Forme des consoles »** : rectangle, carré ou portrait, arrondi ou non, ou rond.
+- **Supports 3D** : un seul format « Support (cartouche, CD, UMD) », en 3D quand le modèle existe. Le tour est deux fois plus lent et le balancement est retiré.
 
 Nouveautés de la v0.12 :
 - **Style « Aero »** (Thème > Style de l'interface), dans l'esprit Frutiger Aero : ciel lumineux, collines, bulles, panneaux de verre et boutons laqués. Les supports 3D y gardent leur rendu brillant, sans trait. Police Istok Web (licence SIL OFL).

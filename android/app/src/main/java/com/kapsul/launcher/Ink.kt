@@ -1,6 +1,7 @@
 package com.kapsul.launcher
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -67,23 +68,26 @@ object Theme {
 
     var aero by mutableStateOf(false)
         private set
+    /** « Clair » : l'apparence d'origine en clair, sans trait dessiné. */
+    var clean by mutableStateOf(false)
+        private set
     /** Fond clair et texte foncé. */
-    val light get() = ink || aero
+    val light get() = ink || aero || clean
 
-    fun set(look: String) { aero = look == "aero"; punk = look == "punk"; ink = look != "dark" && !aero }
+    fun set(look: String) { aero = look == "aero"; clean = look == "clean"; punk = look == "punk"; ink = look != "dark" && !aero && !clean }
 }
 
 /** Encre du trait. */
-internal val Ink get() = if (Theme.punk) Color(0xFF0D0B14) else if (Theme.aero) Color(0xFF0B3350) else Color(0xFF1D1B2E)
+internal val Ink get() = if (Theme.punk) Color(0xFF0D0B14) else if (Theme.aero) Color(0xFF0B3350) else if (Theme.clean) Color(0xFF1E2430) else Color(0xFF1D1B2E)
 /** Texte posé sur une couleur vive (boutons). */
 internal val OnAccent = Color(0xFF0B0E12)
 
-internal val Bg get() = if (Theme.aero) Color(0xFFE4F5FE) else if (Theme.ink) Color(0xFFF6F7FA) else Color(0xFF0B0E12)
-internal val Panel get() = if (Theme.aero) Color(0xB3FFFFFF) else if (Theme.ink) Color.White else Color(0xFF131922)
-internal val Mute get() = if (Theme.aero) Color(0xFF2F5B78) else if (Theme.punk) Color(0xFF34323F) else if (Theme.ink) Color(0xFF5A5C74) else Color(0xFF8A97A8)
+internal val Bg get() = if (Theme.aero) Color(0xFFE4F5FE) else if (Theme.clean) Color(0xFFEEF1F5) else if (Theme.ink) Color(0xFFF6F7FA) else Color(0xFF0B0E12)
+internal val Panel get() = if (Theme.aero) Color(0xB3FFFFFF) else if (Theme.ink || Theme.clean) Color.White else Color(0xFF131922)
+internal val Mute get() = if (Theme.aero) Color(0xFF2F5B78) else if (Theme.clean) Color(0xFF5B6575) else if (Theme.punk) Color(0xFF34323F) else if (Theme.ink) Color(0xFF5A5C74) else Color(0xFF8A97A8)
 /** Fond des fenêtres par-dessus l'écran, et voile derrière elles. */
-internal val Sheet get() = if (Theme.aero) Color(0xF2F3FAFE) else if (Theme.ink) Color.White else Color(0xFF121821)
-internal val Scrim get() = if (Theme.aero) Color(0x800B3350) else if (Theme.punk) Color(0xB30D0B14) else if (Theme.ink) Color(0x991D1B2E) else Color(0xCC05070A)
+internal val Sheet get() = if (Theme.aero) Color(0xF2F3FAFE) else if (Theme.ink || Theme.clean) Color.White else Color(0xFF121821)
+internal val Scrim get() = if (Theme.aero) Color(0x800B3350) else if (Theme.clean) Color(0x80101418) else if (Theme.punk) Color(0xB30D0B14) else if (Theme.ink) Color(0x991D1B2E) else Color(0xCC05070A)
 /** Contour ou case à fort contraste avec le fond. */
 internal val Strong get() = if (Theme.light) Ink else Color.White
 
@@ -97,7 +101,7 @@ internal fun tone(a: Int) = if (Theme.light) Ink.copy(alpha = a / 255f * .8f) el
 internal fun textOn(c: Color) = if (c.luminance() > .28f) Ink else Color.White
 
 private val SoftFont = FontFamily(Font(R.font.balsamiq_regular, FontWeight.Normal), Font(R.font.balsamiq_bold, FontWeight.Bold))
-internal val HandFont get() = if (Theme.punk) PunkFont else if (Theme.aero) AeroFont else SoftFont
+internal val HandFont get() = if (Theme.punk) PunkFont else if (Theme.aero) AeroFont else if (Theme.clean) FontFamily.Default else SoftFont
 private val AeroFont = FontFamily(Font(R.font.istok_regular, FontWeight.Normal), Font(R.font.istok_bold, FontWeight.Bold))
 private val PunkFont = FontFamily(Font(R.font.barlow_semibold, FontWeight.Normal), Font(R.font.barlow_heavy, FontWeight.Bold))
 private val CUT_FONTS = listOf(FontFamily(Font(R.font.anton)), FontFamily(Font(R.font.alfa_slab)), FontFamily(Font(R.font.bungee)))
@@ -105,6 +109,7 @@ private val CUT_FONTS = listOf(FontFamily(Font(R.font.anton)), FontFamily(Font(R
 /** Fond d'une carte : dégradé en sombre, deux aplats séparés par une limite nette en dessiné. */
 internal fun cardFill(c: Color, dark: Float = .6f): Brush =
     if (Theme.aero) Brush.verticalGradient(0f to mix(c, Color.White, .42f), .5f to mix(c, Color.White, .08f), .501f to mix(c, Ink, .16f), 1f to mix(c, Color(0xFFBFF3FF), .38f))
+    else if (Theme.clean) Brush.linearGradient(listOf(mix(c, Color.White, .18f), c))
     else if (Theme.ink) Brush.linearGradient(0f to mix(c, Color.White, .12f), .62f to mix(c, Color.White, .12f), .621f to mix(c, Ink, if (Theme.punk) .22f else .16f), 1f to mix(c, Ink, if (Theme.punk) .22f else .16f))
     else Brush.linearGradient(listOf(c, mix(c, Color(0xFF0B0E12), dark)))
 
@@ -196,6 +201,7 @@ internal fun Modifier.inked(shape: Shape, w: Dp = 2.5.dp, shadow: Dp = 4.dp, ban
     Theme.punk -> sticker(shape, w, shadow, band)
     Theme.ink -> brush(shape, w, shadow)
     Theme.aero -> glass(shape, shadow)
+    Theme.clean -> this.border(1.dp, Color(0x1F1E2430), shape)
     else -> this
 }
 
@@ -297,15 +303,11 @@ internal fun DrawScope.comic(tint: Color, accent: Color, rays: Boolean = true) {
         }
         y -= step * .87f; row++
     }
-    // Éclair en travers du bas.
-    val h = size.height; val w = size.width
-    val bolt = Path().apply {
-        moveTo(-9f, h * .90f); lineTo(w * .30f, h * .80f); lineTo(w * .28f, h * .855f); lineTo(w * .62f, h * .79f); lineTo(w * .595f, h * .85f); lineTo(w + 9f, h * .74f)
-        lineTo(w + 9f, h * .80f); lineTo(w * .56f, h * .925f); lineTo(w * .585f, h * .865f); lineTo(w * .235f, h * .935f); lineTo(w * .26f, h * .875f); lineTo(-9f, h * .97f); close()
-    }
-    drawPath(bolt, Ink, style = Stroke(7.dp.toPx())); drawPath(bolt, accent)
-    star(Offset(w * .72f, h * .70f), u * .028f, 5, .42f, .5f, Ink)
+    // (L'éclair du bas est retiré : les éléments clairs se confondaient avec lui.)
 }
+
+/** Espace entre les lettres découpées (dp, à la taille normale). */
+private const val LETTER_GAP = 3.5f
 
 /**
  * Titre en lettres découpées : polices, tailles et inclinaisons mélangées, certaines lettres en négatif, sur un
@@ -323,7 +325,7 @@ internal fun CutTitle(text: String, size: Int, accent: Color, modifier: Modifier
                 val seed = c.code + i * 7
                 tm.measure(c.toString(), TextStyle(fontFamily = CUT_FONTS[seed % 3], fontSize = (size * k * (.92f + .2f * rnd(seed, 1))).sp))
             }
-            fun width(l: List<androidx.compose.ui.text.TextLayoutResult>, k: Float) = l.sumOf { it.size.width }.toFloat() + with(density) { (28 * k).dp.toPx() }
+            fun width(l: List<androidx.compose.ui.text.TextLayoutResult>, k: Float) = l.sumOf { it.size.width }.toFloat() + with(density) { (28 * k + LETTER_GAP * k * l.size).dp.toPx() }
             var k = 1f
             var l = build(k)
             val w = width(l, k)
@@ -332,7 +334,8 @@ internal fun CutTitle(text: String, size: Int, accent: Color, modifier: Modifier
         }
         val padX = 14.dp * k
         val high = with(density) { (size * 1.55f * k).sp.toDp() }
-        val wide = with(density) { letters.sumOf { it.size.width }.toDp() } + padX * 2
+        val gap = (LETTER_GAP * k).dp
+        val wide = with(density) { letters.sumOf { it.size.width }.toDp() } + gap * letters.size + padX * 2
         Canvas(Modifier.size(wide, high).semantics { contentDescription = text }) {
             val w = this.size.width; val h = this.size.height
             val strip = Path().apply { moveTo(w * .015f, h * .20f); lineTo(w, h * .06f); lineTo(w * .985f, h * .86f); lineTo(0f, h * .97f); close() }
@@ -350,7 +353,7 @@ internal fun CutTitle(text: String, size: Int, accent: Color, modifier: Modifier
                     if (boxed) drawRect(fill, Offset(x - 1.dp.toPx(), cy - h * .36f), Size(lw + 2.dp.toPx(), h * .72f))
                     drawText(l, if (boxed) textOn(fill) else Color.White, Offset(x, cy - lh / 2))
                 }
-                x += lw
+                x += lw + gap.toPx()
             }
         }
     }

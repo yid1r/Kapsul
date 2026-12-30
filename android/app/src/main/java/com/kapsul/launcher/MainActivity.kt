@@ -89,6 +89,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Mode « Chemin du fichier (file://) » : certains émulateurs n'acceptent que ce format.
+        android.os.StrictMode.setVmPolicy(android.os.StrictMode.VmPolicy.Builder().build())
         state = LauncherState(this, lifecycleScope, object : Pickers {
             override fun folder(sysId: String) = launchSafely { pendingFolder = sysId; folderPicker.launch(null) }
             override fun image(target: String) = launchSafely { pendingImage = target; imagePicker.launch(arrayOf("image/*")) }

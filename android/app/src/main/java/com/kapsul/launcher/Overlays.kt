@@ -481,7 +481,7 @@ internal fun PickerOverlay(st: LauncherState, p: Picker) {
                 return@Column
             }
             Box(Modifier.weight(1f)) {
-                val px = with(LocalDensity.current) { 6.dp.toPx() }
+                val px = with(LocalDensity.current) { tilePad.toPx() }
                 LazyVerticalGrid(GridCells.Fixed(st.pickCols()), state = grid, contentPadding = PaddingValues(bottom = 12.dp)) {
                     itemsIndexed(items, key = { _, it -> it.key }) { i, it ->
                         Tile(it.label, i == st.pickSel, onClick = { st.touch(i) }, onLong = { st.touch(i) }, bg = it.color?.let { c -> Color(c) } ?: Panel) {
